@@ -1,0 +1,29 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <!-- otto's desktop app: an Avalonia window (Windows, Linux) with the system WebView around otto's
+       server, which runs in this process (Server/, docs/csharp-server.md). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>zeithub.otto</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>Otto.Shell</RootNamespace>
+    <ApplicationIcon>..\assets\icon.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <Version>0.3.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Avalonia" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.2.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="..\assets\icon.png" Link="Assets\logo.png" />
+    <AvaloniaResource Include="..\assets\icon.ico" Link="Assets\icon.ico" />
+  </ItemGroup>
+</Project>
+

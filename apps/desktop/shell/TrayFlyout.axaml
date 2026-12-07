@@ -1,0 +1,61 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Otto.Shell.TrayFlyout" Width="420" SizeToContent="Height" CanResize="False"
+        WindowDecorations="None" ShowInTaskbar="False" Topmost="True" Background="Transparent"
+        TransparencyLevelHint="Transparent">
+  <!-- grunner's tray card: header, live numbers, phone switch, quick actions, recent work, footer -->
+  <Border CornerRadius="20" Background="{StaticResource Bg}" BorderBrush="{StaticResource Stroke}" BorderThickness="1"
+          Margin="12" ClipToBounds="True" BoxShadow="0 10 40 0 #A0000000">
+    <StackPanel>
+      <Border Height="3" Background="{StaticResource AccentGrad}"/>
+      <StackPanel Spacing="16" Margin="20,18,20,18">
+
+        <DockPanel>
+          <Button Classes="primary" DockPanel.Dock="Right" Padding="16,8" Click="Open_Click" VerticalAlignment="Center" x:Name="OpenBtn"/>
+          <Border Width="48" Height="48" CornerRadius="14" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="1">
+            <Image Source="avares://zeithub.otto/Assets/logo.png" Width="30" Height="30" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+          </Border>
+          <StackPanel Margin="14,0,0,0" VerticalAlignment="Center" Spacing="3">
+            <TextBlock FontSize="18" FontWeight="SemiBold"><Run Text="zeithub"/><Run Text=".otto" Foreground="{StaticResource Accent}"/></TextBlock>
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource Muted}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="StatusLine" FontSize="12" Foreground="{StaticResource Muted}"/>
+            </StackPanel>
+          </StackPanel>
+        </DockPanel>
+
+        <Grid ColumnDefinitions="*,10,*,10,*">
+          <Border Grid.Column="0" Classes="stat"><StackPanel Spacing="2"><TextBlock x:Name="ProjectsText" Classes="num" Text="—"/><TextBlock Classes="label" x:Name="ProjectsLabel"/></StackPanel></Border>
+          <Border Grid.Column="2" Classes="stat"><StackPanel Spacing="2"><TextBlock x:Name="ChatsText" Classes="num" Text="—"/><TextBlock Classes="label" x:Name="ChatsLabel"/></StackPanel></Border>
+          <Border Grid.Column="4" Classes="stat"><StackPanel Spacing="2"><TextBlock x:Name="AgentsText" Classes="num" Text="—"/><TextBlock Classes="label" x:Name="AgentsLabel"/></StackPanel></Border>
+        </Grid>
+
+        <Border CornerRadius="14" Background="{StaticResource Card}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" Padding="14,10">
+          <DockPanel>
+            <ToggleSwitch x:Name="PhoneSwitch" DockPanel.Dock="Right" OnContent="" OffContent="" IsCheckedChanged="Phone_Changed" VerticalAlignment="Center"/>
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock x:Name="PhoneTitle" FontSize="13" FontWeight="SemiBold"/>
+              <TextBlock x:Name="PhoneLine" FontSize="11" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,10,*,10,*">
+          <Button Grid.Column="0" Classes="tile" Click="NewChat_Click"><StackPanel Spacing="6"><TextBlock Text="＋" FontSize="18" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/><TextBlock x:Name="NewChatText" FontSize="12" HorizontalAlignment="Center"/></StackPanel></Button>
+          <Button Grid.Column="2" Classes="tile" Click="Data_Click"><StackPanel Spacing="6"><TextBlock Text="▤" FontSize="18" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/><TextBlock x:Name="DataText" FontSize="12" HorizontalAlignment="Center"/></StackPanel></Button>
+          <Button Grid.Column="4" Classes="tile" Click="Restart_Click"><StackPanel Spacing="6"><TextBlock Text="↻" FontSize="18" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/><TextBlock x:Name="RestartText" FontSize="12" HorizontalAlignment="Center"/></StackPanel></Button>
+        </Grid>
+
+        <StackPanel x:Name="RecentBox" Spacing="4">
+          <TextBlock Classes="label" x:Name="RecentLabel" Margin="2,0,0,2"/>
+          <StackPanel x:Name="RecentList" Spacing="2"/>
+        </StackPanel>
+
+        <Border Height="1" Background="{StaticResource Stroke}"/>
+        <DockPanel>
+          <Button Classes="ghost" DockPanel.Dock="Right" Padding="14,6" Click="Quit_Click" x:Name="QuitBtn"/>
+          <CheckBox x:Name="AutoStartBox" FontSize="12" Foreground="{StaticResource Muted}" IsCheckedChanged="AutoStart_Changed"/>
+        </DockPanel>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

@@ -1,7 +1,7 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { BellRing, KeyRound } from 'lucide-react';
+import { BellRing, KeyRound, ShieldCheck } from 'lucide-react';
 import { useT } from '../../lib/i18n';
 import { usePlugins, type PluginId } from '../../lib/plugins';
 import { DAY_MS, alertas, loadAlertas, notify, playSound, useAlertas } from '../../lib/alertasStore';
@@ -27,11 +27,11 @@ export function PluginRuntime() {
       if (due.length) {
         alertas.markFired(due.map((r) => r.id));
         // reminders that were missed while the app was closed for more than a day are marked silently
-        for (const r of due.filter((x) => now - x.when < DAY_MS)) { notify(`🔔 ${r.title}`, r.notes || t('al.itsTime')); playSound('reminder'); }
+        for (const r of due.filter((x) => now - x.when < DAY_MS)) { notify(`рџ”” ${r.title}`, r.notes || t('al.itsTime')); playSound('reminder'); }
       }
       if (s.timer?.running && s.timer.endsAt <= now) {
         alertas.stopTimer();
-        notify(`⏱ ${t('al.timerDone')}`, s.timer.label);
+        notify(`вЏ± ${t('al.timerDone')}`, s.timer.label);
         playSound('timer');
       }
     };
@@ -42,9 +42,9 @@ export function PluginRuntime() {
   return null;
 }
 
-const META: Record<PluginId, { icon: typeof KeyRound; titleKey: string }> = {
-  coverty: { icon: KeyRound, titleKey: 'pl.coverty' },
-  alertas: { icon: BellRing, titleKey: 'pl.alertas' },
+const META: Record<PluginId, { icon: typeof KeyRound; titleKey: string; tone: string }> = {
+  coverty: { icon: ShieldCheck, titleKey: 'pl.coverty', tone: 'text-sky-300 bg-sky-400/10 border-sky-400/25 hover:border-sky-300/50 hover:bg-sky-400/15' },
+  alertas: { icon: BellRing, titleKey: 'pl.alertas', tone: 'text-amber-300 bg-amber-400/10 border-amber-400/25 hover:border-amber-300/50 hover:bg-amber-400/15' },
 };
 
 /** Right side of the header: one icon per enabled plugin; a click opens its panel. The alertas icon shows the running timer. */
@@ -77,14 +77,14 @@ export function PluginBar() {
   const active = (Object.keys(META) as PluginId[]).filter((id) => enabled[id]);
   if (active.length === 0) return null;
   return (
-    <div className="relative flex items-center gap-1.5" ref={ref}>
+    <div className="relative flex shrink-0 items-center gap-0.5" ref={ref}>
       {active.map((id) => {
         const Icon = META[id].icon;
         const showTimer = id === 'alertas' && timerRunning && timer;
         return (
           <button key={id} onClick={() => setOpen((cur) => (cur === id ? null : id))} title={t(META[id].titleKey)} aria-label={t(META[id].titleKey)}
-            className={`flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs transition-colors ${open === id ? 'border-[var(--accent)]/40 bg-[var(--accent-glow)] text-[var(--accent)]' : 'border-[var(--border-color)] bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)]'}`}>
-            <Icon size={14} />
+            className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] transition-colors ${open === id ? 'bg-[var(--bg-active)] text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}>
+            <Icon size={15} />
             {showTimer && <span className="font-mono tabular-nums text-[var(--accent)]">{formatLeft(timer.endsAt - now)}</span>}
           </button>
         );

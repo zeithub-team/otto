@@ -199,6 +199,13 @@ function valuesOf(id: string): Record<string, string> | null {
 
 const displayName = (id: string): string => (id === 'custom' ? (valuesOf(id)?.name || 'Custom') : defOf(id)?.name ?? id);
 
+/** The token saved in the GitHub connector, if any (for git over HTTPS on servers). */
+export function githubToken(): string | null {
+  if (!dataDir) return null;
+  const v = valuesOf('github');
+  return v?.token?.trim() || null;
+}
+
 /** Connected connectors (saved), in catalog order. */
 export function connectedIds(): string[] {
   if (!dataDir) return [];

@@ -12,7 +12,7 @@ const text: HelpText = {
   next: 'Next',
   openWindow: 'Open in a separate window',
   quick: [
-    { n: '1', title: 'Connect a model', text: 'Local Ollama (the Models tab) or a free cloud key in Settings.', view: 'models' },
+    { n: '1', title: 'Connect a model', text: 'Local Ollama (Settings → Models) or a free cloud key in Settings.', view: 'models' },
     { n: '2', title: 'Open a project', text: '“New project” → pick a folder. A project expands on click, chats live inside it.', view: 'chat' },
     { n: '3', title: 'Give it a job', text: 'Tell the chat what to do. The agent reads files, writes code and checks the page in a browser.', view: 'chat' },
   ],
@@ -21,11 +21,11 @@ const text: HelpText = {
       id: 'start', title: 'Quick start',
       lead: 'Three steps from installation to a first result.',
       items: [
-        '**Model.** Local: the Models tab → download an Ollama model (`qwen2.5-coder` or `qwen3-coder` suit code). Cloud: Settings → Cloud models → paste a free OpenRouter, Groq or Gemini key.',
+        '**Model.** Local: Settings → Models → download an Ollama model (`qwen2.5-coder` or `qwen3-coder` suit code). Cloud: Settings → Cloud models → paste a free OpenRouter, Groq or Gemini key.',
         '**Project.** “New project” → a folder with code. Start chats with “New chat”; clicking a project only expands it.',
         '**Request.** Describe the job in plain words: “add a subscribe form and check that it works”. Turn **Tools** on — without it the model only answers in text and changes no files.',
         'On first launch the setup wizard asks for language, scheme and packages; all of it can be changed later.',
-        '**Where things are:** Chat, Files, Data and SSH are in the top bar; Agents, Services, Models and Plugins are at the top of the left sidebar; Preview, Code mode and the account are the icons on the top right.',
+        '**Where things are:** projects and their chats are in the left sidebar, with Plugins, Connectors, Docs and Settings at its bottom; the project’s own tools (Chat, Preview, Files, Data, SSH, Agents, Services, Terminal, Tasks) are the icons on the right edge; the top bar shows the project and its Git branch.',
       ],
       links: [
         { label: 'Models', view: 'models' },
@@ -207,6 +207,7 @@ const text: HelpText = {
         '**Files:** this computer on the left, the server on the right; type a path by hand (Enter), select with Ctrl-click, move with the **→ / ←** buttons or by dragging between panes or from Windows Explorer. Rename, chmod, delete, new folder; a double click opens a text file for editing (Ctrl+S).',
         '**Transfer log** under the panes: every upload, download and operation with time, duration and the exact error text; copy or clear it.',
         '**Commands:** each command runs on the server, the current folder is kept, ↑/↓ history, Tab completion. Interactive programs (vim, top) are not supported.',
+        '**Servers per project:** link a server to one or more projects; the SSH tab shows “This project” first. The agent finds them itself (`ssh_servers`, `ssh_open`) and `git` on the server uses the GitHub connector token for github.com over HTTPS.',
       ],
     },
     {
@@ -266,6 +267,7 @@ const text: HelpText = {
         'Projects, chats, tasks and keys are stored locally, in the app data folder. Local models send nothing over the network.',
         'Cloud models receive only what is in the request: your message, the chat history and the contents of files the agent read.',
         'The agent stays inside the project folder. The app server listens on `127.0.0.1` only.',
+        '**Phone access** (Settings → Server and data) is off by default. When on, a second port opens on your local network only; scan the QR code on the phone (same Wi‑Fi). Nothing extra to install: otto carries its own runtime. “New key” logs every device out.',
       ],
     },
     {

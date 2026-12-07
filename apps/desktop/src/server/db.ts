@@ -210,6 +210,19 @@ export class Db {
     conn.exec('CREATE INDEX IF NOT EXISTS idx_logs_project ON project_logs(project_id, created_at)');
   }
 
+  /** Run `fn` in one transaction (many writes at once are far faster). */
+  transaction<T>(fn: () => T): T {
+    this.conn.exec('BEGIN');
+    try {
+      const out = fn();
+      this.conn.exec('COMMIT');
+      return out;
+    } catch (exc) {
+      this.conn.exec('ROLLBACK');
+      throw exc;
+    }
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;

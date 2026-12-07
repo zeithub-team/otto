@@ -54,7 +54,7 @@ export function SkillsChip({ projectId, model }: { projectId?: number; model: st
       <button
         onClick={() => setOpen((v) => !v)}
         title={t('sk.title')}
-        className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${on > 0 ? 'border-[var(--accent)]/40 bg-[var(--accent-glow)] text-[var(--accent)]' : 'border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+        className={`flex items-center gap-1.5 rounded-full border border-transparent h-7 px-3 text-[12px] transition-colors ${on > 0 ? 'text-[var(--text-secondary)] [&>svg]:text-[var(--accent)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}
       >
         <Sparkles size={13} /> {t('sk.chip')} <span className="opacity-70">{on}/{skills.length}</span>
       </button>

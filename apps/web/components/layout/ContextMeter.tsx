@@ -47,7 +47,7 @@ export function ContextMeter({ usage }: { usage: UsageInfo | null }) {
         <span className="text-[var(--text-muted)]"> / {fmt(usage.ctx)}</span>
       </span>
       {usage.tps > 0 && (
-        <span className="hidden md:flex items-center gap-0.5 text-[var(--text-muted)] pl-2 border-l border-[var(--border-color)]">
+        <span className="flex items-center gap-0.5 text-[var(--text-muted)] pl-2 border-l border-[var(--border-color)]">
           <Zap size={10} />
           {usage.tps}
           <span className="text-[9px]">t/s</span>

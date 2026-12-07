@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 
 interface ProjectViewProps {
+  /** Shown in the explorer's title, so it is clear whose files these are. */
+  projectName?: string;
   projectId?: number;
   /** Global hotkey requests from the app shell (auto-switches to Files). */
   navRequest?: { action: 'search' | 'symbol' | 'file'; mode?: 'find' | 'replace'; n: number } | null;
@@ -56,7 +58,7 @@ function extensionOf(name: string): string {
   return i > 0 ? name.slice(i + 1).toUpperCase() : '';
 }
 
-export function ProjectView({ projectId, navRequest }: ProjectViewProps) {
+export function ProjectView({ projectId, navRequest, projectName }: ProjectViewProps) {
   const {
     files,
     selectedFile,
@@ -826,7 +828,10 @@ export function ProjectView({ projectId, navRequest }: ProjectViewProps) {
         className="w-[260px] border-r border-[var(--border-color)] bg-[var(--bg-secondary)] flex flex-col overflow-hidden outline-none"
       >
         <div className="flex h-9 items-center justify-between px-3 border-b border-[var(--border-color)]">
-          <span className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider">{t('pv.explorer')}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-[var(--text-muted)]">
+            <span className="uppercase tracking-wider">{t('pv.explorer')}</span>
+            {projectName && <span className="truncate normal-case text-[var(--accent)]" title={projectName}>· {projectName}</span>}
+          </span>
           <div className="flex items-center gap-1">
             {projectId && <EnvButton projectId={projectId} onOpen={(p) => void openFile({ path: p, name: p.split('/').pop() ?? p, is_dir: false, type: 'code', size: 0 })} />}
             <button onClick={() => setQuickOpen(true)} className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]" title={t('qo.title')} aria-label={t('qo.title')}>

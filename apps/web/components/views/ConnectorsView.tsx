@@ -1,15 +1,31 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Cable, Check, ExternalLink, KeyRound, Loader2, Plug, RefreshCw, Terminal, Trash2, TriangleAlert } from 'lucide-react';
+import { Cable, Check, ExternalLink, KeyRound, Loader2, Plug, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import type { Project } from '../../types';
 import { fetchConnectors, fetchEnvStatus, installTool, removeConnector, saveConnector, testConnector, type ConnectorInfo, type ToolStatus } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 
 const GROUPS: Array<ConnectorInfo['group']> = ['design', 'tasks', 'docs', 'dev', 'custom'];
 
-/** Outside services for the models (MCP, by access token) and external tools (Tabby). */
-export function ConnectorsView({ project, onOpenTabby }: { project: Project | null; onOpenTabby: () => void }) {
+const BRAND_MARKS: Record<string, { label: string; color: string; glyph: string }> = {
+  figma: { label: 'Figma', color: '#F24E1E', glyph: 'F' },
+  miro: { label: 'Miro', color: '#FFD02F', glyph: 'M' },
+  jira: { label: 'Jira', color: '#2684FF', glyph: 'J' },
+  linear: { label: 'Linear', color: '#8B7CFF', glyph: 'L' },
+  asana: { label: 'Asana', color: '#F06A6A', glyph: 'A' },
+  trello: { label: 'Trello', color: '#1675E0', glyph: 'T' },
+  notion: { label: 'Notion', color: '#F5F5F5', glyph: 'N' },
+  confluence: { label: 'Confluence', color: '#2684FF', glyph: 'C' },
+  slack: { label: 'Slack', color: '#36C5F0', glyph: 'S' },
+  github: { label: 'GitHub', color: '#F0F3F6', glyph: 'GH' },
+  gitlab: { label: 'GitLab', color: '#FC6D26', glyph: 'GL' },
+  sentry: { label: 'Sentry', color: '#8B6CEF', glyph: 'S' },
+  supabase: { label: 'Supabase', color: '#3ECF8E', glyph: 'S' },
+};
+
+/** Outside services for the models (MCP, by access token). */
+export function ConnectorsView({ project }: { project: Project | null }) {
   const { t } = useT();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [open, setOpen] = useState<string | null>(null);
@@ -40,7 +56,7 @@ export function ConnectorsView({ project, onOpenTabby }: { project: Project | nu
           return (
             <section key={g} className="mb-6">
               <h2 className="mb-2 text-xs uppercase tracking-wider text-[var(--text-muted)]">{t(`conn.group.${g}`)}</h2>
-              <div className="grid items-start gap-3 sm:grid-cols-2">
+                  <div className="grid items-start gap-3 sm:grid-cols-2">
                 {items.map((c) => (
                   <ConnectorCard key={c.id} c={c} open={open === c.id} onToggle={() => setOpen(open === c.id ? null : c.id)} onChanged={(next) => setConnectors((all) => all.map((x) => (x.id === next.id ? next : x)))} onRefresh={refresh} />
                 ))}
@@ -50,7 +66,6 @@ export function ConnectorsView({ project, onOpenTabby }: { project: Project | nu
         })}
 
         <h2 className="mb-2 text-xs uppercase tracking-wider text-[var(--text-muted)]">{t('conn.group.tools')}</h2>
-        <TabbyCard project={project} onOpenTabby={onOpenTabby} />
       </div>
     </div>
   );
@@ -78,7 +93,7 @@ function ConnectorCard({ c, open, onToggle, onChanged, onRefresh }: { c: Connect
   return (
     <div className={`rounded-xl border bg-[var(--bg-secondary)] p-3 ${c.connected && !c.error ? 'border-[var(--accent)]/40' : 'border-[var(--border-color)]'}`}>
       <button type="button" onClick={onToggle} className="flex w-full items-start gap-3 text-left">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--bg-tertiary)] text-sm font-semibold text-[var(--accent)]">{c.group === 'custom' ? <Plug size={16} /> : c.name.slice(0, 1)}</span>
+        <ConnectorMark id={c.id} name={c.name} />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-[var(--text-primary)]">{c.name}</span>
@@ -121,54 +136,19 @@ function ConnectorCard({ c, open, onToggle, onChanged, onRefresh }: { c: Connect
   );
 }
 
-/** Tabby: the external terminal app, embedded in Otto (see TabbyView / main/tabby.ts). */
-function TabbyCard({ project, onOpenTabby }: { project: Project | null; onOpenTabby: () => void }) {
-  const { t } = useT();
-  const [tabby, setTabby] = useState<ToolStatus | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [log, setLog] = useState('');
-
-  const refresh = useCallback(async () => {
-    const tools = await fetchEnvStatus();
-    setTabby(tools.find((tool) => tool.id === 'tabby') ?? null);
-  }, []);
-  useEffect(() => { void refresh(); }, [refresh]);
-
-  const install = async () => {
-    setBusy(true); setError(''); setLog('');
-    try {
-      const code = await installTool('tabby', (line) => setLog((old) => `${old}${old ? '\n' : ''}${line}`));
-      if (code !== 0) throw new Error(`Tabby installer exited with code ${code}`);
-      setLog((old) => `${old}${old ? '\n' : ''}${t('conn.installDone')}`);
-      await refresh();
-    } catch (exc) { setError(exc instanceof Error ? exc.message : String(exc)); }
-    finally { setBusy(false); }
-  };
-
+function ConnectorMark({ id, name }: { id: string; name: string }) {
+  const mark = BRAND_MARKS[id];
+  if (!mark) {
+    return <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-tertiary)] text-[var(--accent)] shadow-sm"><Plug size={17} /></span>;
+  }
   return (
-    <section className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] p-4">
-      <div className="flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--bg-tertiary)] text-[var(--accent)]"><Terminal size={20} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('conn.tabby')}</h2>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] ${tabby?.installed ? 'bg-[var(--success,#10b981)]/15 text-[var(--success,#10b981)]' : 'bg-[var(--bg-tertiary)] text-[var(--text-muted)]'}`}>
-              {tabby?.installed ? t('conn.installed') : t('conn.missing')}
-            </span>
-            {tabby?.version && <span className="text-[10px] text-[var(--text-muted)]">{tabby.version}</span>}
-          </div>
-          <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{t('conn.tabby.desc')}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {!tabby?.installed && <button type="button" disabled={busy} onClick={() => void install()} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-medium text-[var(--on-accent)] disabled:opacity-50">{busy ? <Loader2 size={13} className="animate-spin" /> : <Terminal size={13} />}{busy ? t('conn.installing') : t('conn.install')}</button>}
-            {tabby?.installed && <button type="button" disabled={busy} onClick={onOpenTabby} className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-medium text-[var(--on-accent)] disabled:opacity-50"><ExternalLink size={13} />{t('conn.open')}</button>}
-            {tabby?.installed && <span className="inline-flex items-center gap-1 text-[11px] text-[var(--success,#10b981)]"><Check size={13} />{t('conn.ready')}</span>}
-          </div>
-          {!project && tabby?.installed && <p className="mt-2 text-[11px] text-[var(--text-muted)]">{t('conn.noProject')}</p>}
-        </div>
-      </div>
-      {error && <p role="alert" className="mt-3 whitespace-pre-wrap rounded-lg border border-[var(--error)]/30 bg-[var(--error)]/10 px-3 py-2 text-xs text-[var(--error)]">{error}</p>}
-      {log && <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-[var(--bg-primary)] p-3 text-[11px] text-[var(--text-muted)]">{log}</pre>}
-    </section>
+    <span
+      aria-label={`${name} logo`}
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 shadow-sm"
+      style={{ backgroundColor: mark.color, color: ['#FFD02F', '#F5F5F5', '#F0F3F6'].includes(mark.color) ? '#17191D' : '#FFFFFF' }}
+    >
+      <span className={`font-bold tracking-tight ${mark.glyph.length > 1 ? 'text-[10px]' : 'text-base'}`}>{mark.glyph}</span>
+    </span>
   );
 }
+

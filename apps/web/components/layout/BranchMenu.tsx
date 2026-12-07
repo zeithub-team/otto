@@ -46,14 +46,14 @@ export function BranchMenu({ projectId }: { projectId?: number }) {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm border transition-colors ${
-          open ? 'border-[var(--accent)]/40 bg-[var(--accent-glow)] text-[var(--accent)]' : 'border-[var(--border-color)] bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:border-[var(--accent)]/40'
+        className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[13px] transition-colors ${
+          open ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
         }`}
         title={t('br.title')}
       >
-        <GitBranch size={13} className="shrink-0" />
+        <GitBranch size={14} className="shrink-0" />
         <span className="max-w-[140px] truncate">{info.current ?? 'detached'}</span>
-        <ChevronDown size={12} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown size={13} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (

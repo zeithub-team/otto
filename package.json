@@ -1,6 +1,6 @@
 {
   "name": "zeithub-otto",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "zeithub.otto — local AI coding studio (Ollama, desktop + web)",
   "author": "zeithub.team",

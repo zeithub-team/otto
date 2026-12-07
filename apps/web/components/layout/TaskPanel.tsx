@@ -27,17 +27,8 @@ export function TaskPanel({ projectId, collapsed, onToggle }: TaskPanelProps) {
   const [showDone, setShowDone] = useState<Record<number, boolean>>({});
   const [stepDraft, setStepDraft] = useState<Record<number, string>>({});
 
-  if (collapsed) {
-    return (
-      <button
-        onClick={onToggle}
-        title={t('tasks.show')}
-        className="w-9 border-l border-[var(--border-color)] bg-[var(--bg-secondary)] flex flex-col items-center pt-3 text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors"
-      >
-        <ListTodo size={16} />
-      </button>
-    );
-  }
+  // collapsed: the header's Tasks button opens it again
+  if (collapsed) return null;
 
   const submit = () => {
     const value = draft.trim();

@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Otto.Shell.MainWindow" Title="zeithub.otto" Icon="avares://zeithub.otto/Assets/icon.ico"
+        Width="1360" Height="880" MinWidth="960" MinHeight="620" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Bg}"
+        WindowDecorations="Full" ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="0">
+  <Grid>
+    <NativeWebView x:Name="Web" IsVisible="False" />
+    <!-- splash while otto's server starts (grunner's splash: logo, name, status) -->
+    <StackPanel x:Name="Splash" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="14">
+      <Image Source="avares://zeithub.otto/Assets/logo.png" Width="72" Height="72" RenderOptions.BitmapInterpolationMode="HighQuality" />
+      <TextBlock Text="zeithub.otto" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" />
+      <TextBlock x:Name="SplashText" Classes="label" FontSize="12" HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="520" TextAlignment="Center" />
+      <ProgressBar x:Name="SplashBar" IsIndeterminate="True" Width="180" Height="3" Foreground="{StaticResource Accent}" Background="{StaticResource Card}" />
+    </StackPanel>
+  </Grid>
+</Window>

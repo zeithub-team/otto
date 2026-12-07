@@ -31,6 +31,8 @@ export interface SshProfile {
   keyId?: string;
   /** Folder to open first. */
   startPath?: string;
+  /** Projects this server belongs to (otto project ids). */
+  projects?: number[];
 }
 
 export type ConnectAnswer =
@@ -85,17 +87,19 @@ export async function sftpUploadFile(session: string, remoteDir: string, file: F
 
 const PROFILES_KEY = 'otto-ssh-profiles';
 
-export function loadProfiles(): SshProfile[] {
+/** Saved connections, kept by the server in the data folder (older versions kept them in this browser). */
+export async function loadProfiles(): Promise<SshProfile[]> {
+  const { profiles } = await post<{ profiles: SshProfile[] }>('profiles');
+  if (profiles.length) return profiles;
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(PROFILES_KEY) || '[]') as unknown;
-    return Array.isArray(parsed) ? (parsed as SshProfile[]) : [];
-  } catch {
-    return [];
-  }
+    const old = JSON.parse(window.localStorage.getItem(PROFILES_KEY) || '[]') as unknown;
+    if (Array.isArray(old) && old.length) { await saveProfiles(old as SshProfile[]); return old as SshProfile[]; }
+  } catch { /* nothing to move */ }
+  return [];
 }
 
-export function saveProfiles(list: SshProfile[]): void {
-  try { window.localStorage.setItem(PROFILES_KEY, JSON.stringify(list)); } catch { /* storage blocked */ }
+export async function saveProfiles(list: SshProfile[]): Promise<void> {
+  await post('profiles/save', { profiles: list });
 }
 
 export function formatSize(n: number): string {

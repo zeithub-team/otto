@@ -6,6 +6,10 @@
  * Tools of other kinds — shell, Docker, SSH, connectors, the app itself — live in their own modules
  * (agentbridge.ts, connectors.ts, apptools.ts) and are listed here for the model alongside these.
  */
+import { runMemoryTool } from './memory';
+import { runShareTool } from './remote';
+import { afterEditNote } from './hooks';
+import { runGithubTool } from './github';
 import * as fs from 'fs';
 import * as path from 'path';
 import { WEB_TOOLS } from './web';
@@ -122,6 +126,7 @@ export const READ_ONLY_TOOLS = new Set([
   'search_files',
   'web_search',
   'fetch_url',
+  'github',
 ]);
 
 /** `_safe_path()` — keep tool paths inside the project root. */
@@ -262,6 +267,24 @@ export function writeWarnings(rel: string, before: string | null, after: string,
 }
 
 export function runTool(
+  root: string,
+  name: string,
+  args: unknown,
+  onCreateTask?: (title: string, detail: string) => void,
+  onPlanTask?: (title: string, steps: string[]) => void,
+  session?: EditSession,
+): string {
+  const result = runToolInner(root, name, args, onCreateTask, onPlanTask, session);
+  // .otto/hooks.json afterEdit: lint / format the file the agent just wrote
+  const call = normalizeToolCall(name, args);
+  if (/^(write_file|append_file|replace_in_file)$/.test(call.name) && /^(File overwritten|File CREATED|Replaced in|Appended to)/.test(result)) {
+    const rel = String((call.args as Record<string, unknown> | null)?.path ?? '');
+    if (rel) return result + afterEditNote(root, rel);
+  }
+  return result;
+}
+
+function runToolInner(
   root: string,
   name: string,
   args: unknown,
@@ -548,6 +571,13 @@ export function runTool(
     return `Deleted ${wasDir ? 'folder' : 'file'}: ${rel}${wasDir ? '' : deltaTag(0, removedLines)}`;
   }
 
+  const memoryResult = runMemoryTool(root, name, params);
+  if (memoryResult !== null) return memoryResult;
+  const shareResult = runShareTool(root, name, params);
+  if (shareResult !== null) return shareResult;
+  const githubResult = runGithubTool(root, name, params);
+  if (githubResult !== null) return githubResult;
+
   if (name === 'create_task') {
     const title = String(params.title ?? '').trim();
     const detail = typeof params.detail === 'string' ? params.detail : '';
@@ -727,6 +757,43 @@ export function workspaceTools(webEnabled = true): unknown[] {
         title: { type: 'string', description: 'Short task title' },
         detail: { type: 'string', description: 'Optional longer description' },
       },
+    ),
+    tool(
+      'remember',
+      'Keep a lasting fact for future chats: a user preference, a decision, a convention ("answers in Russian", "uses pnpm", "API lives in /server"). One short fact per call. scope: project (default) or global (every project). Not for one-off details of the current task.',
+      {
+        fact: { type: 'string', description: 'The fact, one short sentence' },
+        scope: { type: 'string', enum: ['project', 'global'], description: 'project (default) or global' },
+      },
+      ['scope'],
+    ),
+    tool(
+      'forget',
+      'Remove remembered facts that contain the given text (when one is outdated or wrong).',
+      {
+        text: { type: 'string', description: 'Text the facts to remove contain' },
+        scope: { type: 'string', enum: ['project', 'global'], description: 'project (default) or global' },
+      },
+      ['scope'],
+    ),
+    tool(
+      'share_page',
+      'Publish a project HTML page under a link the user can open in any browser or send to others (also from a phone on the local network while remote access is on). A snapshot: share again after changes. Use when the user asks to share, publish or get a link to a page.',
+      {
+        path: { type: 'string', description: 'Relative path to the .html file' },
+        title: { type: 'string', description: 'Optional title (default: the page <title>)' },
+      },
+      ['title'],
+    ),
+    tool(
+      'github',
+      'Read the GitHub state of this repository with the GitHub CLI: pr_status (the PR of the current branch, its CI checks and review decision), failed_logs (the log of the latest failed workflow run, to fix CI), review_comments (review and code comments to address). Read-only: push and open a PR with run_command (git push, gh pr create --fill).',
+      {
+        action: { type: 'string', enum: ['pr_status', 'failed_logs', 'review_comments'], description: 'What to read' },
+        pr: { type: 'string', description: 'PR number or branch (default: the current branch)' },
+        branch: { type: 'string', description: 'failed_logs: branch to look at (default: all)' },
+      },
+      ['pr', 'branch'],
     ),
     tool(
       'preview_page',

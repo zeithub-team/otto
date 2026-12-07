@@ -1,5 +1,6 @@
 'use client';
 
+import type { Project } from '../../types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUp, Copy, Download, File as FileIcon, Folder, FolderPlus, KeyRound, Link2, Loader2, Pencil, Plus, RefreshCw, Save,
@@ -23,7 +24,7 @@ const blankProfile = (): SshProfile => ({ id: crypto.randomUUID(), name: '', hos
 
 interface Live { id: string; profile: SshProfile; fingerprint: string }
 
-export function SshView() {
+export function SshView({ project = null, projects = [] }: { project?: Project | null; projects?: Project[] }) {
   const { t } = useT();
   const [profiles, setProfiles] = useState<SshProfile[]>([]);
   const [keys, setKeys] = useState<SshKey[]>([]);
@@ -34,9 +35,9 @@ export function SshView() {
   const reloadSaved = useCallback(() => { void sshSavedSecretIds().then(setSavedIds).catch(() => setSavedIds([])); }, []);
 
   const reloadKeys = useCallback(() => { void sshKeys().then(setKeys).catch(() => setKeys([])); }, []);
-  useEffect(() => { setProfiles(loadProfiles()); reloadKeys(); reloadSaved(); }, [reloadKeys, reloadSaved]);
+  useEffect(() => { void loadProfiles().then(setProfiles).catch(() => setProfiles([])); reloadKeys(); reloadSaved(); }, [reloadKeys, reloadSaved]);
 
-  const persist = (next: SshProfile[]) => { setProfiles(next); saveProfiles(next); };
+  const persist = (next: SshProfile[]) => { setProfiles(next); void saveProfiles(next); };
   const saveProfile = (p: SshProfile) => {
     const clean = { ...p, name: p.name.trim() || `${p.user}@${p.host}` };
     persist(profiles.some((x) => x.id === clean.id) ? profiles.map((x) => (x.id === clean.id ? clean : x)) : [...profiles, clean]);
@@ -49,11 +50,14 @@ export function SshView() {
         <div className="flex items-center gap-2 border-b border-[var(--border-color)] px-3 py-2.5">
           <Server size={14} className="text-[var(--accent)]" />
           <span className="flex-1 text-sm font-medium text-[var(--text-primary)]">{t('ssh.title')}</span>
-          <button className={btn} onClick={() => { setLive(null); setEditing(blankProfile()); setShowKeys(false); }} title={t('ssh.newProfile')}><Plus size={12} /></button>
+          <button className={btn} onClick={() => { setLive(null); setEditing({ ...blankProfile(), projects: project ? [project.id] : [] }); setShowKeys(false); }} title={t('ssh.newProfile')}><Plus size={12} /></button>
         </div>
         <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
           {profiles.length === 0 && <div className="p-3 text-center text-[11px] text-[var(--text-muted)]">{t('ssh.noProfiles')}</div>}
-          {profiles.map((p) => (
+          {(() => {
+            const mine = project ? profiles.filter((p) => p.projects?.includes(project.id)) : [];
+            const rest = profiles.filter((p) => !mine.includes(p));
+            const row = (p: SshProfile) => (
             <div key={p.id} className={`group flex items-center gap-2 rounded-md px-2 py-1.5 text-xs ${editing?.id === p.id || live?.profile.id === p.id ? 'bg-[var(--bg-active)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]'}`}>
               <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => { if (live?.profile.id !== p.id) setLive(null); setEditing(p); setShowKeys(false); }}>
                 <Server size={12} className={live?.profile.id === p.id ? 'text-[var(--success)]' : 'text-[var(--text-muted)]'} />
@@ -61,7 +65,19 @@ export function SshView() {
               </button>
               <button className="opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-[var(--error)]" title={t('ssh.delete')} onClick={() => { if (live?.profile.id === p.id) return; persist(profiles.filter((x) => x.id !== p.id)); if (editing?.id === p.id) setEditing(null); }}><Trash2 size={11} /></button>
             </div>
-          ))}
+            );
+            return (
+              <>
+                {project && (
+                  <div className="px-2 pb-1 pt-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">{t('ssh.thisProject')}</div>
+                )}
+                {project && mine.length === 0 && <div className="px-2 pb-2 text-[11px] text-[var(--text-muted)]">{t('ssh.noneForProject')}</div>}
+                {mine.map(row)}
+                {project && rest.length > 0 && <div className="px-2 pb-1 pt-3 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">{t('ssh.otherServers')}</div>}
+                {rest.map(row)}
+              </>
+            );
+          })()}
         </div>
         <button className="flex items-center gap-2 border-t border-[var(--border-color)] px-3 py-2.5 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)]" onClick={() => { setShowKeys(true); setEditing(null); }}>
           <KeyRound size={13} className="text-[var(--accent)]" /> {t('ssh.keys')} <span className="ml-auto text-[10px] text-[var(--text-muted)]">{keys.length}</span>
@@ -74,7 +90,7 @@ export function SshView() {
         ) : live ? (
           <Connected live={live} onClose={() => { void sshDisconnect(live.id).catch(() => undefined); setLive(null); }} />
         ) : editing ? (
-          <ProfileEditor profile={editing} keys={keys} hasSaved={savedIds.includes(editing.id)} onSave={saveProfile} onConnected={(l) => { saveProfile(l.profile); setLive(l); reloadSaved(); }} onOpenKeys={() => setShowKeys(true)} />
+          <ProfileEditor key={editing.id} profile={editing} projects={projects} keys={keys} hasSaved={savedIds.includes(editing.id)} onSave={saveProfile} onConnected={(l) => { saveProfile(l.profile); setLive(l); reloadSaved(); }} onOpenKeys={() => setShowKeys(true)} />
         ) : (
           <div className="grid flex-1 place-items-center p-8 text-center text-sm text-[var(--text-muted)]">
             <div><Server size={28} className="mx-auto mb-3 opacity-40" />{t('ssh.empty')}</div>
@@ -87,8 +103,8 @@ export function SshView() {
 
 // ------------------------------------------------------------ profile --
 
-function ProfileEditor({ profile, keys, hasSaved, onSave, onConnected, onOpenKeys }: {
-  profile: SshProfile; keys: SshKey[]; hasSaved: boolean; onSave: (p: SshProfile) => void; onConnected: (l: Live) => void; onOpenKeys: () => void;
+function ProfileEditor({ profile, projects, keys, hasSaved, onSave, onConnected, onOpenKeys }: {
+  profile: SshProfile; projects: Project[]; keys: SshKey[]; hasSaved: boolean; onSave: (p: SshProfile) => void; onConnected: (l: Live) => void; onOpenKeys: () => void;
 }) {
   const { t } = useT();
   const [p, setP] = useState(profile);
@@ -154,6 +170,24 @@ function ProfileEditor({ profile, keys, hasSaved, onSave, onConnected, onOpenKey
         <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t('ssh.remember')}<span className="text-[10px] text-[var(--text-muted)]">— {t('ssh.rememberNote')}</span></label>
       )}
       <label className="block text-[11px] text-[var(--text-muted)]">{t('ssh.startPath')}<input className={input} value={p.startPath ?? ''} onChange={(e) => set('startPath', e.target.value || undefined)} placeholder="/var/www" /></label>
+      <div className="text-[11px] text-[var(--text-muted)]">
+        {t('ssh.projects')}
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {(p.projects ?? []).map((id) => {
+            const pr = projects.find((x) => x.id === id);
+            return (
+              <span key={id} className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-active)] px-2 py-0.5 text-[11px] text-[var(--text-primary)]">
+                {pr?.name ?? `#${id}`}
+                <button type="button" className="text-[var(--text-muted)] hover:text-[var(--error)]" onClick={() => set('projects', (p.projects ?? []).filter((x) => x !== id))}><X size={11} /></button>
+              </span>
+            );
+          })}
+          <select className="!py-0.5 text-[11px]" value="" onChange={(e) => { const id = Number(e.target.value); if (id) set('projects', [...(p.projects ?? []), id]); }}>
+            <option value="">{t('ssh.addProject')}</option>
+            {projects.filter((x) => !(p.projects ?? []).includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </div>
+      </div>
 
       {hostAsk && (
         <div className={`rounded-lg border p-3 text-xs ${hostAsk.status === 'changed' ? 'border-[var(--error)]/50 bg-[var(--error)]/10' : 'border-[var(--warning)]/50 bg-[var(--warning)]/10'}`}>

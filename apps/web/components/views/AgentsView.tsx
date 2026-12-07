@@ -1,5 +1,6 @@
 'use client';
 
+import { SchedulesCard } from './SchedulesCard';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Play, Square, Trash2, Loader2, ChevronDown, ChevronRight, Check, AlertTriangle, Wrench, MessageSquare, ListChecks, FolderOpen, Terminal } from 'lucide-react';
 import type { Project, AgentRun } from '../../types';
@@ -123,6 +124,8 @@ export function AgentsView({ project }: { project: Project | null }) {
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />{t('ag.allProjects')}
           </label>
         </div>
+
+        <SchedulesCard project={project} all={all} />
 
         {/* Launch form */}
         {project && (

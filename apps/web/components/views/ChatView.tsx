@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Search, Bug, Wrench, FlaskConical, Copy, Check, ThumbsUp, ThumbsDown, RefreshCw, Loader2, ChevronRight, MonitorSmartphone, FileText } from 'lucide-react';
+import { Search, Bug, Wrench, FlaskConical, Copy, Check, ThumbsUp, ThumbsDown, RefreshCw, Loader2, ChevronRight, MonitorSmartphone, FileText, MessageSquare } from 'lucide-react';
 import { humanSize, splitAttachments } from '../../lib/attachments';
 import type { RunSummary } from '../../hooks/useChat';
 import { Logo, LogoMark } from '../brand/Logo';
-import type { ChatMessage } from '../../types';
+import type { Chat, ChatMessage } from '../../types';
 import { SubscriptionAuth } from './ClaudeCliAuth';
 import { ApprovalCard } from './ApprovalCard';
 import { QuestionCard } from './QuestionCard';
@@ -23,6 +23,19 @@ interface ChatViewProps {
   lastRun?: RunSummary | null;
   /** The open project (the changes card undoes a run in it). */
   projectId?: number;
+  /** Other chats of the project: the empty screen lists them to jump back in. */
+  recentChats?: Chat[];
+  currentChatId?: number | null;
+  onOpenChat?: (id: number) => void;
+}
+
+/** "5 min", "3 h", "2 d" from a millisecond timestamp. */
+function ago(ms: number, t: (k: string, v?: Record<string, string | number>) => string): string {
+  const m = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+  if (m < 1) return t('home.now');
+  if (m < 60) return t('home.min', { n: m });
+  if (m < 1440) return t('home.hours', { n: Math.floor(m / 60) });
+  return t('home.days', { n: Math.floor(m / 1440) });
 }
 
 const ACTIVITY_VERBS: Record<string, string> = {
@@ -36,11 +49,13 @@ const ACTIVITY_VERBS: Record<string, string> = {
 
 /** Human-readable activity line, e.g. "Reading src/app.tsx". */
 function activityLabel(msg: ChatMessage, t: (key: string) => string): string {
-  const verb = t(ACTIVITY_VERBS[msg.tool ?? ''] ?? (msg.event === 'tool_end' ? 'act.done' : 'act.working'));
   const paths = (msg.paths ?? []).filter((p) => typeof p === 'string' && p.length > 0);
-  if (paths.length > 0) return `${verb} ${paths.join(', ')}`;
+  const known = ACTIVITY_VERBS[msg.tool ?? ''];
+  // tools without a verb (ssh_exec, MCP tools…) show their own name, not a vague "Working project"
+  const verb = known ? t(known) : msg.tool ? msg.tool.replace(/^mcp__[^_]+__/, '').replace(/_/g, ' ') : t(msg.event === 'tool_end' ? 'act.done' : 'act.working');
+  const target = paths.filter((p) => p !== 'otto' && p !== msg.tool);
+  if (target.length > 0) return `${verb} ${target.join(', ')}`;
   if (msg.tool === 'search_files') return `${verb} ${t('act.files')}`;
-  if (msg.tool) return `${verb} ${t('act.project')}`;
   return verb;
 }
 
@@ -186,13 +201,35 @@ function renderInline(text: string): JSX.Element[] {
 }
 
 /** A user message: its text, and every attached file as a collapsed card (JSON / HTML are not dumped into the chat). */
-function UserText({ content }: { content: string }) {
+function UserText({ content, images: given }: { content: string; images?: string[] | null }) {
+  const images = given ?? []; // stored messages carry images: null
   const { t } = useT();
   const [open, setOpen] = useState<number | null>(null);
   const { text, files } = splitAttachments(content);
   return (
     <>
       {text.trim() && <div className="text-sm whitespace-pre-wrap leading-relaxed">{text}</div>}
+      {images.length > 0 && (
+        <div className={`flex flex-wrap gap-2 ${text.trim() ? 'mt-2' : ''}`}>
+          {images.map((image, i) => (
+            <a
+              key={`${i}-${image.slice(0, 24)}`}
+              href={`data:image/jpeg;base64,${image}`}
+              target="_blank"
+              rel="noreferrer"
+              className="block max-w-full overflow-hidden rounded-lg border border-[var(--border-color)]"
+              aria-label={`Attached image ${i + 1}`}
+            >
+              <img
+                src={`data:image/jpeg;base64,${image}`}
+                alt={`Attached image ${i + 1}`}
+                className="max-h-72 max-w-full object-contain"
+                loading="lazy"
+              />
+            </a>
+          ))}
+        </div>
+      )}
       {files.length > 0 && (
         <div className={`space-y-1.5 ${text.trim() ? 'mt-2' : ''}`}>
           {files.map((f, i) => (
@@ -221,7 +258,7 @@ function UserText({ content }: { content: string }) {
   );
 }
 
-export function ChatView({ messages, isProcessing, onSelectSuggestion, onRegenerate, runStats, lastRun, projectId }: ChatViewProps) {
+export function ChatView({ messages, isProcessing, onSelectSuggestion, onRegenerate, runStats, lastRun, projectId, recentChats = [], currentChatId, onOpenChat }: ChatViewProps) {
   const { t } = useT();
   const bottomRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -379,27 +416,42 @@ export function ChatView({ messages, isProcessing, onSelectSuggestion, onRegener
   return (
     <div ref={containerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
       {messages.length === 0 ? (
-        <div className="flex flex-col items-center justify-center min-h-full p-8">
-          <div className="mb-6"><Logo variant="hero" /></div>
-          <h2 className="text-2xl font-semibold mb-2 text-[var(--text-primary)] text-glow">
-            {t('chat.heroTitle')}
-          </h2>
-          <p className="text-[var(--text-muted)] mb-8 text-sm max-w-md text-center">
-            {t('chat.heroText')}
-          </p>
-          <div className="grid grid-cols-2 gap-3 max-w-lg w-full">
+        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center px-8 py-10">
+          <div className="mb-2"><Logo /></div>
+          <h2 className="mb-1 text-[26px] font-semibold tracking-tight text-[var(--text-primary)]">{t('chat.heroTitle')}</h2>
+          <p className="mb-8 text-[15px] text-[var(--text-muted)]">{t('chat.heroText')}</p>
+
+          {recentChats.filter((c) => c.id !== currentChatId).length > 0 && (
+            <>
+              <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">{t('home.chats')}</div>
+              <div className="mb-8 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-secondary)]">
+                {[...recentChats].filter((c) => c.id !== currentChatId).sort((a, b) => b.updated_at - a.updated_at).slice(0, 6).map((c, i) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => onOpenChat?.(c.id)}
+                    className={`flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--bg-hover)] ${i ? 'border-t border-[var(--border-color)]' : ''}`}
+                  >
+                    <MessageSquare size={15} className="shrink-0 text-[var(--text-muted)]" />
+                    <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-primary)]">{c.title}</span>
+                    <span className="shrink-0 text-xs text-[var(--text-muted)]">{ago(c.updated_at, t)}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">{t('home.start')}</div>
+          <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((s) => (
               <button
                 key={s.title}
                 onClick={() => onSelectSuggestion?.(t(s.prompt))}
-                className="p-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] hover:border-[var(--accent)] hover:bg-[var(--accent-glow)] transition-all text-left group"
+                title={t(s.prompt)}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-secondary)] px-3.5 py-2 text-[13px] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
               >
-                <div className="text-sm font-medium text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors">
-                  {t(s.title)}
-                </div>
-                <div className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">
-                  {t(s.prompt)}
-                </div>
+                <s.icon size={14} />
+                {t(s.title)}
               </button>
             ))}
           </div>
@@ -509,9 +561,9 @@ export function ChatView({ messages, isProcessing, onSelectSuggestion, onRegener
 
               <div className="max-w-[85%] min-w-0 flex flex-col">
                 <div
-                  className={`rounded-xl px-4 py-3 ${
+                  className={`rounded-2xl px-4 py-3 ${
                     msg.role === 'user'
-                      ? 'bg-[var(--accent)] text-[var(--on-accent)] rounded-br-md'
+                      ? 'bg-[var(--accent-glow)] border border-[var(--accent)]/25 text-[var(--text-primary)] rounded-2xl rounded-br-md'
                       : msg.isError
                       ? 'bg-[var(--error)]/10 border border-[var(--error)]/30 text-[var(--error)] rounded-bl-md'
                       : 'bg-[var(--bg-secondary)] border border-[var(--border-color)] text-[var(--text-primary)] rounded-bl-md'
@@ -519,7 +571,7 @@ export function ChatView({ messages, isProcessing, onSelectSuggestion, onRegener
                 >
                   {msg.role === 'user' ? (
                     <>
-                      <UserText content={msg.content} />
+                      <UserText content={msg.content} images={msg.images} />
                       {msg.injected && <span className="mt-1 block text-[10px] opacity-75">↳ {t('chat.injected')}</span>}
                     </>
                   ) : (

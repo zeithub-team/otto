@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Gauge, Loader2, LogIn, XCircle } from 'lucide-react';
-import { API_BASE } from '../../lib/api';
+import { API_BASE, fetchProviderLimits, type ProviderLimits } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 
 export type SubKind = 'claude' | 'codex';
@@ -15,7 +15,7 @@ export interface SubStatus {
   /** Codex: from the account. */
   limits?: { primary: Window | null; secondary: Window | null; reached: boolean } | ClaudeLimits | null;
 }
-interface ClaudeLimits { status: string; type?: string; resetsAt: number | null; utilization: number | null; at: number }
+interface ClaudeLimits { status: string; type?: string; resetsAt: number | null; utilization: number | null; at: number; windows?: ClaudeLimits[] }
 
 const base = (kind: SubKind) => `${API_BASE}/api/${kind === 'claude' ? 'claude-cli' : 'codex-cli'}`;
 
@@ -31,7 +31,7 @@ export async function fetchSubStatus(kind: SubKind): Promise<SubStatus | null> {
 const isCodexLimits = (l: SubStatus['limits']): l is { primary: Window | null; secondary: Window | null; reached: boolean } => Boolean(l && 'primary' in l);
 
 /** "used 12% of 5 h · resets 14:20" style lines for the limits we know. */
-export function limitLines(s: SubStatus | null, t: (k: string, v?: Record<string, string | number>) => string): Array<{ text: string; warn: boolean }> {
+export function limitLines(s: SubStatus | null, t: (k: string, v?: Record<string, string | number>) => string): Array<{ text: string; warn: boolean; short?: string }> {
   const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
   const span = (mins: number | null) => (!mins ? '' : mins >= 1440 ? t('lim.days', { n: Math.round(mins / 1440) }) : t('lim.hours', { n: Math.round(mins / 60) }));
   if (!s?.limits) return [];
@@ -42,11 +42,16 @@ export function limitLines(s: SubStatus | null, t: (k: string, v?: Record<string
     }));
   }
   const c = s.limits as ClaudeLimits;
-  const pct = c.utilization !== null ? Math.round(c.utilization <= 1 ? c.utilization * 100 : c.utilization) : null;
-  return [{
-    text: pct !== null ? t('lim.used', { p: pct, span: c.type ? c.type.replace(/_/g, ' ') : '', at: when(c.resetsAt) }) : t('lim.status', { s: c.status, at: when(c.resetsAt) }),
-    warn: c.status !== 'allowed' || (pct ?? 0) >= 90,
-  }];
+  const label = (type?: string) => (type === 'five_hour' ? t('lim.hours', { n: 5 }) : type === 'seven_day' ? t('lim.week') : type === 'seven_day_opus' ? `${t('lim.week')} · Opus` : type === 'seven_day_sonnet' ? `${t('lim.week')} · Sonnet` : (type ?? '').replace(/_/g, ' '));
+  const list = c.windows?.length ? c.windows : [c];
+  return list.map((w) => {
+    const pct = w.utilization !== null ? Math.round(w.utilization <= 1 ? w.utilization * 100 : w.utilization) : null;
+    return {
+      text: pct !== null ? t('lim.used', { p: pct, span: label(w.type), at: when(w.resetsAt) }) : t('lim.status', { s: `${label(w.type)} ${w.status}`.trim(), at: when(w.resetsAt) }),
+      short: `${label(w.type)} ${pct !== null ? `${pct}%` : w.status}`,
+      warn: w.status !== 'allowed' || (pct ?? 0) >= 90,
+    };
+  });
 }
 
 /**
@@ -125,7 +130,36 @@ export function ClaudeCliAuth(props: { autoLogin?: boolean; compact?: boolean })
 }
 
 /** Next to the composer when a subscription model is chosen: how much of the plan's limit is used. */
+/** OpenRouter free models: requests left today and the per-minute cap, from the key's own report. */
+function OpenRouterBadge() {
+  const { t } = useT();
+  const [lim, setLim] = useState<ProviderLimits | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => void fetchProviderLimits('openrouter').then((l) => { if (alive) setLim(l); });
+    load();
+    const id = window.setInterval(load, 60_000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, []);
+  if (!lim?.supported || lim.error) return null;
+  const cap = lim.daily?.limit ?? lim.dailyCap;
+  if (!cap && lim.balance === undefined) return null;
+  const left = lim.daily ? t('lim.orLeft', { remaining: lim.daily.remaining, limit: lim.daily.limit }) : cap ? t('lim.orCap', { limit: cap }) : '';
+  const money = lim.balance !== undefined ? `$${lim.balance.toFixed(2)}` : '';
+  const warn = lim.daily ? lim.daily.remaining <= Math.max(3, lim.daily.limit * 0.1) : false;
+  return (
+    <span title={t('lim.orTitle', { limit: cap ?? 50, perMinute: lim.perMinute ?? 20 })} className={`inline-flex items-center gap-1 text-[10px] ${warn ? 'text-[var(--warning)]' : 'text-[var(--text-muted)]'}`}>
+      <Gauge size={11} /> {[left, lim.perMinute ? `${lim.perMinute}/${t('lim.min')}` : '', money ? t('lim.orBalance', { money }) : ''].filter(Boolean).join(' · ')}
+    </span>
+  );
+}
+
 export function SubscriptionLimitsBadge({ model }: { model: string | null }) {
+  if (model?.startsWith('openrouter/')) return <OpenRouterBadge />;
+  return <CliLimitsBadge model={model} />;
+}
+
+function CliLimitsBadge({ model }: { model: string | null }) {
   const { t } = useT();
   const kind: SubKind | null = model?.startsWith('claude-cli/') ? 'claude' : model?.startsWith('codex-cli/') ? 'codex' : null;
   const [status, setStatus] = useState<SubStatus | null>(null);
@@ -146,7 +180,7 @@ export function SubscriptionLimitsBadge({ model }: { model: string | null }) {
   const warn = lines.some((l) => l.warn);
   return (
     <span title={lines.map((l) => l.text).join('\n')} className={`hidden items-center gap-1 text-[10px] lg:inline-flex ${warn ? 'text-[var(--warning)]' : 'text-[var(--text-muted)]'}`}>
-      <Gauge size={11} /> {lines[0].text}
+      <Gauge size={11} /> {lines.some((l) => l.short) ? lines.map((l) => l.short ?? l.text).join(' · ') : lines[0].text}
     </span>
   );
 }

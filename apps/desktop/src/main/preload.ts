@@ -37,8 +37,6 @@ contextBridge.exposeInMainWorld('ottoDesktop', {
   revealPath: (path: string) => ipcRenderer.invoke('otto:reveal-path', path),
   /** Restart the application (used after settings that only apply at startup). */
   relaunch: () => ipcRenderer.invoke('otto:relaunch'),
-  /** The embedded Tabby terminal window (see main/tabby.ts). */
-  tabby: (req: { op: string; rect?: { x: number; y: number; width: number; height: number }; cwd?: string }) => ipcRenderer.invoke('otto:tabby', req),
   versions: {
     electron: process.versions.electron,
     chrome: process.versions.chrome,

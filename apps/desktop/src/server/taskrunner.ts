@@ -7,6 +7,7 @@
  * overflowing one conversation, and every finished step is checked off on the
  * task board as soon as it completes.
  */
+import { composeProjectName } from './servicesummary';
 import * as fs from 'fs';
 import * as path from 'path';
 import { live } from './appconfig';
@@ -296,11 +297,11 @@ const STEP_RULES =
   'в них проекту не достаётся. Временные файлы проверок удаляй.';
 
 /**
- * The project's running containers (compose project = folder name), so a step works with them instead of
+ * The project's running containers (compose project: composeProjectName), so a step works with them instead of
  * starting a database of its own. Empty when Docker is not there.
  */
 export async function projectContainers(projectPath: string): Promise<string> {
-  const project = path.basename(projectPath).toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const project = composeProjectName(projectPath);
   if (!project) return '';
   // no quotes inside the format: PowerShell 5.1 mangles nested quotes in arguments to native programs
   const r = await runCommand(projectPath, `docker ps --filter "label=com.docker.compose.project=${project}" --format "{{.Names}}: {{.Status}} {{.Ports}}"`, 20);

@@ -28,3 +28,12 @@ Thumbs.db
 
 # Local compose of the user
 otto.compose.yaml
+
+# .NET build output (shell, installer)
+apps/desktop/shell/publish/
+apps/desktop/shell/bin/
+apps/desktop/shell/obj/
+apps/desktop/installer/setup/bin/
+apps/desktop/installer/setup/obj/
+apps/desktop/installer/setup/payload/
+otto-realse/

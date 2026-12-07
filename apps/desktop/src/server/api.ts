@@ -6,7 +6,8 @@
  * as the FastAPI backend; the only intentional change is that a project may
  * live anywhere on disk (no `/workspace` requirement) — see `paths.ts`.
  */
-import { forgetServiceSummary, serviceSummary } from './servicesummary';
+import { deleteShare, listShares, remoteKey, remoteStatus, shareUrls } from './remote';
+import { composeProjectName, forgetServiceSummary, serviceSummary } from './servicesummary';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as path from 'path';
@@ -17,7 +18,7 @@ import { dockerCliPath, envStatus, handleInstall, startDockerDesktop } from './e
 import { getHardware } from './hardware';
 import { activatePhp, activeBranch, availableBuilds, iniFile, installPhp, listInstalled, readIni, readProjectPhp, removePhp, writeIni, writeProjectPhp } from './phpvm';
 import { isPluginName, readPlugin, writePlugin } from './pluginstore';
-import { claudeLimits, cliAuthStatus, openCliLogin } from './claudecli';
+import { claudeLimits, refreshClaudeUsage, cliAuthStatus, openCliLogin } from './claudecli';
 import { codexStatus, openCodexLogin } from './codexcli';
 import { listBackground, resolveApproval, resolveChoice } from './shell';
 import { DBX_ROUTES, handleDbxRoute } from './dbxroutes';
@@ -55,11 +56,16 @@ import {
   HttpError,
   queryInt,
   queryString,
+  readBody,
   readJsonBody,
   sendJson,
   sendRedirect,
   validateBody,
 } from './http';
+import { importClaudeExport } from './claudeimport';
+import { syncClaudeSessions } from './claudesync';
+import { globalMemoryFile } from './memory';
+import { deleteSchedule, listSchedules, nextRun, runSchedule, saveSchedule } from './schedule';
 import {
   deleteModel,
   FREE_MODEL_CATALOG,
@@ -212,7 +218,6 @@ const ROUTES: RouteSpec[] = [
   { path: '/api/services/docker', methods: ['POST'] },
   { path: '/api/services/summary', methods: ['GET'] },
   { path: '/api/checkpoints/restore', methods: ['POST'] },
-  { path: '/api/connectors/tabby/open', methods: ['POST'] },
   { path: '/api/connectors', methods: ['GET'] },
   { path: '/api/connectors/save', methods: ['POST'] },
   { path: '/api/connectors/test', methods: ['POST'] },
@@ -1221,7 +1226,7 @@ export async function handleApi(
         if (!isFile(composeFile)) throw new HttpError(404, 'Save otto.compose.yaml from Services before managing services');
         const service = queryString(params, 'service', '');
         if (!/^[A-Za-z0-9_-]+$/.test(service)) throw new HttpError(400, 'Invalid service name');
-        const base = ['compose', '-f', 'otto.compose.yaml'];
+        const base = ['compose', '-p', composeProjectName(projectPath), '-f', 'otto.compose.yaml'];
         if (action === 'service-logs') {
           const output = run([...base, 'logs', '--tail', '200', '--no-color', service], 30000);
           sendJson(res, 200, { available: true, output });
@@ -1265,7 +1270,7 @@ export async function handleApi(
         return true;
       }
       if (action === 'status') {
-        const output = isFile(composeFile) ? run(['compose', '-f', 'otto.compose.yaml', 'ps', '--format', 'json']) : '';
+        const output = isFile(composeFile) ? run(['compose', '-p', composeProjectName(projectPath), '-f', 'otto.compose.yaml', 'ps', '--format', 'json']) : '';
         const running = output.split(/\r?\n/).some((line) => {
           try { return String((JSON.parse(line) as { State?: unknown }).State ?? '').toLowerCase() === 'running'; }
           catch { return false; }
@@ -1274,13 +1279,13 @@ export async function handleApi(
         return true;
       }
       if (action === 'validate') {
-        const output = run(['compose', '-f', 'otto.compose.yaml', 'config', '-q']);
+        const output = run(['compose', '-p', composeProjectName(projectPath), '-f', 'otto.compose.yaml', 'config', '-q']);
         sendJson(res, 200, { available: true, valid: true, output });
         return true;
       }
       const output = action === 'up'
-        ? run(['compose', '-f', 'otto.compose.yaml', 'up', '-d'], 300000)
-        : run(['compose', '-f', 'otto.compose.yaml', 'down']);
+        ? run(['compose', '-p', composeProjectName(projectPath), '-f', 'otto.compose.yaml', 'up', '-d'], 300000)
+        : run(['compose', '-p', composeProjectName(projectPath), '-f', 'otto.compose.yaml', 'down']);
       sendJson(res, 200, { available: true, running: action === 'up', output });
       return true;
     }
@@ -1301,24 +1306,97 @@ export async function handleApi(
       }
       return true;
     }
-    if (pathname === '/api/connectors/tabby/open') {
+
+    // --- import of a claude.ai data export (zip or conversations.json) --
+    if (pathname === '/api/import/claude') {
       if (method !== 'POST') return false;
-      const body = await readJsonBody(req);
-      const fields = validateBody(body, [{ name: 'project_id', kind: 'int' }]);
-      const projectPath = deps.db.getProjectPath(Number(fields.project_id));
-      if (!projectPath || !isDirectory(projectPath)) throw new HttpError(404, 'Project folder not found');
-      const candidates = [
-        ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, 'Programs', 'Tabby', 'Tabby.exe')] : []),
-        ...(process.env.ProgramFiles ? [path.join(process.env.ProgramFiles, 'Tabby', 'Tabby.exe')] : []),
-        ...(process.env['ProgramW6432'] ? [path.join(process.env['ProgramW6432'], 'Tabby', 'Tabby.exe')] : []),
-        ...(process.env.PATH ?? process.env.Path ?? '').split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, 'tabby.exe')),
-      ];
-      const binary = candidates.find((candidate) => fs.existsSync(candidate));
-      if (!binary) throw new HttpError(503, 'Tabby is not installed or its executable was not found. Install it from Connectors and retry.');
-      const child = spawn(binary, ['open', projectPath], { cwd: projectPath, detached: true, stdio: 'ignore', windowsHide: false });
-      child.on('error', (exc) => console.warn('[tabby] launch failed:', exc.message));
-      child.unref();
-      sendJson(res, 200, { opened: true, path: projectPath });
+      const accountId = params.has('account_id') ? queryInt(params, 'account_id') : 0;
+      const data = await readBody(req, 1024 * 1024 * 1024);
+      try {
+        sendJson(res, 200, importClaudeExport(deps.db, deps.workspaceRoot, data, accountId));
+      } catch (exc) {
+        throw new HttpError(400, exc instanceof Error ? exc.message : String(exc));
+      }
+      return true;
+    }
+
+    // --- access from other devices, shared pages, voice (remote.ts, voice.ts)
+    if (pathname === '/api/remote') {
+      if (method === 'GET') { sendJson(res, 200, remoteStatus(deps.db)); return true; }
+      return false;
+    }
+    if (pathname === '/api/remote/rotate' && method === 'POST') {
+      remoteKey(deps.db, true);
+      sendJson(res, 200, remoteStatus(deps.db));
+      return true;
+    }
+    if (pathname === '/api/shares' && method === 'GET') {
+      sendJson(res, 200, listShares().map((p) => ({ ...p, urls: shareUrls(p.id) })));
+      return true;
+    }
+    {
+      const m = /^\/api\/shares\/([A-Za-z0-9_-]+)$/.exec(pathname);
+      if (m && method === 'DELETE') { sendJson(res, 200, { deleted: deleteShare(m[1]) }); return true; }
+    }
+
+    // --- scheduled tasks (schedule.ts) ----------------------------------
+    if (pathname === '/api/schedules') {
+      if (method === 'GET') {
+        sendJson(res, 200, listSchedules(deps.db).map((s) => ({ ...s, nextRun: s.enabled ? nextRun(s.cron) : null })));
+        return true;
+      }
+      if (method === 'POST') {
+        const body = (await readJsonBody(req)) as Record<string, unknown>;
+        try {
+          sendJson(res, 200, saveSchedule(deps.db, {
+            id: typeof body.id === 'string' ? body.id : undefined,
+            projectId: Number(body.project_id),
+            title: typeof body.title === 'string' ? body.title : '',
+            prompt: String(body.prompt ?? ''),
+            cron: String(body.cron ?? ''),
+            model: typeof body.model === 'string' && body.model ? body.model : null,
+            enabled: body.enabled !== false,
+          }));
+        } catch (exc) {
+          throw new HttpError(400, errorMessage(exc));
+        }
+        return true;
+      }
+      return false;
+    }
+    if (/^\/api\/schedules\/[^/]+(\/run)?$/.test(pathname)) {
+      const id = decodeURIComponent(pathname.split('/')[3]);
+      if (pathname.endsWith('/run') && method === 'POST') {
+        try { sendJson(res, 200, runSchedule(deps, id)); } catch (exc) { throw new HttpError(400, errorMessage(exc)); }
+        return true;
+      }
+      if (method === 'DELETE') {
+        deleteSchedule(deps.db, id);
+        sendJson(res, 200, { ok: true });
+        return true;
+      }
+      return false;
+    }
+
+    // --- memory of every project (memory.ts) ---------------------------
+    if (pathname === '/api/memory') {
+      if (method === 'GET') {
+        sendJson(res, 200, { text: fs.existsSync(globalMemoryFile()) ? fs.readFileSync(globalMemoryFile(), 'utf8') : '', file: globalMemoryFile() });
+        return true;
+      }
+      if (method === 'PUT') {
+        const body = (await readJsonBody(req)) as Record<string, unknown>;
+        fs.mkdirSync(path.dirname(globalMemoryFile()), { recursive: true });
+        fs.writeFileSync(globalMemoryFile(), String(body.text ?? ''), 'utf8');
+        sendJson(res, 200, { ok: true });
+        return true;
+      }
+      return false;
+    }
+
+    if (pathname === '/api/claude-sync') {
+      if (method !== 'POST') return false;
+      sendJson(res, 200, await syncClaudeSessions(deps.db));
       return true;
     }
 
@@ -1915,6 +1993,7 @@ export async function handleApi(
     }
     // Claude via subscription: is the CLI signed in, and open its sign-in window
     if (pathname === '/api/claude-cli/status' && method === 'GET') {
+      await refreshClaudeUsage();
       sendJson(res, 200, { ...(await cliAuthStatus()), limits: claudeLimits() });
       return true;
     }
@@ -2084,7 +2163,11 @@ export async function handleApi(
         const chosen = found.options.find((o) => (typed ? o.command === typed : o.id === body.option_id)) ?? (typed ? undefined : found.options[0]);
         const command = typed || chosen?.command || '';
         if (!command) throw new HttpError(400, 'Nothing to run: no command given and none detected');
-        sendJson(res, 200, startRun(projectId, root, command, chosen?.port ?? null));
+        // the project's services (database, API…) come up with the preview, not just the frontend
+        const backend = isFile(path.join(root, 'otto.compose.yaml')) && !/docker(-|\s+)compose/.test(command) && body.services !== false
+          ? `docker compose -p ${composeProjectName(root)} -f otto.compose.yaml up -d ${process.platform === 'win32' ? '&' : ';'} `
+          : '';
+        sendJson(res, 200, startRun(projectId, root, backend + command, chosen?.port ?? null));
         return true;
       }
       if (!runRoute[2] && method === 'DELETE') {

@@ -1,16 +1,16 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import type { Project, ViewType } from '../../types';
 import {
-  MessageSquare, FolderOpen, Puzzle, ChevronDown, Code2, Boxes, Database,
-  Folder, Settings2, Trash2, Pencil, Cpu, Maximize2, Minimize2, Bot, Loader2, MonitorSmartphone, Server,
+  Plus, MessageSquare, FolderOpen, Puzzle, ChevronDown, Code2, Boxes, Database,
+  Folder, Settings2, ListTodo, SquareTerminal, Trash2, Pencil, Cpu, Maximize2, Minimize2, Bot, Loader2, MonitorSmartphone, Server,
 } from 'lucide-react';
 import { Logo } from '../brand/Logo';
 import { PluginBar } from '../plugins/PluginBar';
 import { AccountMenu } from './AccountMenu';
 import { BranchMenu } from './BranchMenu';
-import type { Account } from '../../types';
+import type { Account, Chat } from '../../types';
 import { useServiceSummary } from '../../hooks/useServiceSummary';
 import { useAgentCounts } from '../../hooks/useAgentCounts';
 import { useT } from '../../lib/i18n';
@@ -37,6 +37,14 @@ interface HeaderProps {
   taskCount?: number;
   /** A task is being carried out right now: the Chat tab glows. */
   tasksRunning?: boolean;
+  /** The tasks panel on the right is open. */
+  tasksOpen?: boolean;
+  onToggleTasks?: () => void;
+  chats?: Chat[];
+  selectedChatId?: number | null;
+  onSelectChat?: (id: number) => void;
+  terminalOpen?: boolean;
+  onToggleTerminal?: () => void;
 }
 
 export function Header({
@@ -58,6 +66,13 @@ export function Header({
   onDeleteAccount,
   taskCount = 0,
   tasksRunning = false,
+  tasksOpen = false,
+  onToggleTasks,
+  chats = [],
+  selectedChatId,
+  onSelectChat,
+  terminalOpen = false,
+  onToggleTerminal,
 }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   // numbers on Agents (running / all agents of the project) and Services (running / declared services)
@@ -107,56 +122,26 @@ export function Header({
     onViewChange(view);
   };
 
+  const winCtl = typeof window !== 'undefined' ? (window as unknown as { ottoDesktop?: { windowControl?: (a: string) => void } }).ottoDesktop?.windowControl : undefined;
+
   return (
-    <header className="relative h-11 border-b border-[var(--border-color)] flex items-center justify-between px-4 bg-[var(--bg-secondary)]">
+    <header
+      className="otto-drag relative z-30 h-11 min-w-0 border-b border-[var(--border-color)] flex items-center justify-between gap-3 pl-4 pr-2 bg-[var(--bg-primary)]"
+      onMouseDown={(e) => { if (winCtl && e.button === 0 && e.target === e.currentTarget || (e.target as HTMLElement).dataset?.drag) winCtl?.('drag'); }}
+      onDoubleClick={(e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).dataset?.drag) winCtl?.('max'); }}
+    >
       {busy && <span className="busy-line" aria-hidden="true" />}
-      <div className="flex items-center gap-4">
-        <Logo />
-        <div className="w-px h-5 bg-[var(--border-color)]" />
-        <nav className="flex items-center gap-1">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => onViewChange(item.id)}
-              className={`px-2.5 py-1 rounded-lg text-sm transition-all flex items-center gap-1.5 ${
-                currentView === item.id
-                  ? 'bg-[var(--accent-glow)] text-[var(--accent)] shadow-[0_0_12px_rgba(0,245,160,0.1)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              }`}
-            >
-              {busy && item.id === 'chat' ? <Loader2 size={14} className="animate-spin" /> : item.id === 'chat' && taskCount > 0 ? (
-                <span className={`relative flex rounded-md ${tasksRunning ? 'task-glow-strong' : 'task-glow'}`}>
-                  <item.icon size={14} />
-                  <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[9px] font-bold leading-none text-[var(--on-accent)]">
-                    {taskCount > 99 ? '99+' : taskCount}
-                  </span>
-                </span>
-              ) : <item.icon size={14} />}
-              {item.label}
-              {counter(item.id) && (
-                <span title={counter(item.id)!.title} className={`rounded-full px-1.5 text-[10px] font-semibold leading-4 tabular-nums ${counter(item.id)!.live ? 'bg-[var(--accent)] text-[var(--on-accent)] shadow-[0_0_10px_var(--accent)]' : 'bg-[var(--bg-tertiary)] text-[var(--text-muted)]'}`}>
-                  {counter(item.id)!.text}
-                </span>
-              )}
-              {busy && item.id === 'chat' && (
-                <span className="relative flex h-1.5 w-1.5" title={t('chat.working')}>
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--accent)] opacity-70" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
+      <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden" data-drag="1">
+        <span className="scale-[0.8] origin-left"><Logo /></span>
+        <span className="text-[var(--border-color)]">/</span>
 
         {/* Project switcher */}
         {selectedProject && (
           <div className="relative" ref={menuRef}>
             <button
               onClick={() => setMenuOpen((v) => !v)}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm max-w-[220px] transition-colors border ${
-                menuOpen
-                  ? 'border-[var(--accent)]/40 bg-[var(--accent-glow)] text-[var(--accent)]'
-                  : 'border-[var(--border-color)] bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:border-[var(--accent)]/40'
+              className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[13px] max-w-[260px] transition-colors ${
+                menuOpen ? 'bg-[var(--bg-hover)] text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
               }`}
               title={t('sb.projectMenu')}
             >
@@ -166,44 +151,33 @@ export function Header({
             </button>
 
             {menuOpen && (
-              <div className="absolute left-0 top-full mt-1.5 w-56 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] shadow-xl overflow-hidden animate-fade-in z-40">
-                <div className="px-3 py-2 border-b border-[var(--border-color)]">
-                  <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t('hd.project')}</div>
-                  <div className="text-sm text-[var(--text-primary)] truncate">{selectedProject.name}</div>
-                  <div className="text-[10px] text-[var(--text-muted)] font-mono truncate" title={selectedProject.path}>
-                    {selectedProject.path}
-                  </div>
+              <div className="absolute left-0 top-full z-40 mt-1.5 w-72 overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[var(--bg-secondary)] p-1.5 shadow-2xl animate-fade-in">
+                <div className="px-3 pb-2 pt-1.5">
+                  <div className="truncate text-[14px] font-medium text-[var(--text-primary)]">{selectedProject.name}</div>
+                  <div className="truncate font-mono text-[10px] text-[var(--text-muted)]" title={selectedProject.path}>{selectedProject.path}</div>
                 </div>
 
-                <button
-                  onClick={() => go('project')}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-                >
-                  <FolderOpen size={14} />
-                  {t('sb.openFiles')}
+                <div className="px-3 pb-1 pt-2 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">{t('hd.chats')}</div>
+                <button onClick={() => { setMenuOpen(false); onNewChat(); }} className="w-full flex items-center gap-2.5 px-3 h-8 rounded-lg text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors !text-[var(--accent)]">
+                  <Plus size={14} />{t('sidebar.newChat')}
                 </button>
-                <button
-                  onClick={() => {
-                    setMenuOpen(false);
-                    if (selectedProject) onEditProject?.(selectedProject);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-                >
-                  <Pencil size={14} />
-                  {t('sb.editProject')}
-                </button>
+                <div className="max-h-56 overflow-y-auto">
+                  {[...chats].sort((x, y) => y.updated_at - x.updated_at).slice(0, 8).map((c) => (
+                    <button key={c.id} onClick={() => { setMenuOpen(false); onSelectChat?.(c.id); onViewChange('chat'); }} className={`w-full flex items-center gap-2.5 px-3 h-8 rounded-lg text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors ${c.id === selectedChatId ? '!bg-[var(--bg-active)] !text-[var(--text-primary)]' : ''}`}>
+                      <MessageSquare size={14} className={`shrink-0 ${c.id === selectedChatId ? 'text-[var(--accent)]' : ''}`} />
+                      <span className="truncate">{c.title}</span>
+                    </button>
+                  ))}
+                </div>
 
-                <div className="h-px bg-[var(--border-color)]" />
+                <div className="my-1.5 h-px bg-[var(--border-color)]" />
+                <div className="px-3 pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">{t('hd.project')}</div>
+                <button onClick={() => go('project')} className="w-full flex items-center gap-2.5 px-3 h-8 rounded-lg text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"><FolderOpen size={14} />{t('sb.openFiles')}</button>
+                <button onClick={() => { setMenuOpen(false); onEditProject?.(selectedProject); }} className="w-full flex items-center gap-2.5 px-3 h-8 rounded-lg text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"><Pencil size={14} />{t('sb.editProject')}</button>
 
-                <button
-                  onClick={() => {
-                    setMenuOpen(false);
-                    if (selectedProject) onDeleteProject?.(selectedProject.id);
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-[var(--error)] hover:bg-[var(--error)]/10 transition-colors"
-                >
-                  <Trash2 size={14} />
-                  {t('sb.deleteProject')}
+                <div className="my-1.5 h-px bg-[var(--border-color)]" />
+                <button onClick={() => { setMenuOpen(false); onDeleteProject?.(selectedProject.id); }} className="w-full flex items-center gap-2.5 px-3 h-8 rounded-lg text-[13px] text-[var(--error)] hover:bg-[var(--error)]/10 transition-colors">
+                  <Trash2 size={14} />{t('sb.deleteProject')}
                 </button>
               </div>
             )}
@@ -213,12 +187,10 @@ export function Header({
         {selectedProject && <BranchMenu projectId={selectedProject.id} />}
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1.5">
         {/* plugins the user switched on (Plugins tab) */}
         <PluginBar />
         <span className="mx-0.5 h-5 w-px bg-[var(--border-color)]" />
-        <HeaderIcon active={currentView === 'preview'} onClick={() => onViewChange('preview')} title={t('nav.preview')}><MonitorSmartphone size={15} /></HeaderIcon>
-        <HeaderIcon active={focusMode} onClick={() => onToggleFocusMode?.()} title={focusMode ? t('hd.exitFocus') : t('hd.focus')}><Code2 size={15} /></HeaderIcon>
         {accounts && (
           <AccountMenu
             compact
@@ -230,6 +202,13 @@ export function Header({
             onDeleteAccount={(id) => onDeleteAccount?.(id)}
           />
         )}
+        {winCtl && (
+          <div className="flex items-center ml-1 -mr-2">
+            <button className="win-btn" title={t('win.min')} onClick={() => winCtl('min')}><svg width="10" height="10"><path d="M0 5h10" stroke="currentColor" /></svg></button>
+            <button className="win-btn" title={t('win.max')} onClick={() => winCtl('max')}><svg width="10" height="10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" /></svg></button>
+            <button className="win-btn close" title={t('win.close')} onClick={() => winCtl('close')}><svg width="10" height="10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg></button>
+          </div>
+        )}
       </div>
     </header>
   );
@@ -239,6 +218,20 @@ function HeaderIcon({ active, onClick, title, children }: { active?: boolean; on
   return (
     <button onClick={onClick} title={title} aria-label={title}
       className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${active ? 'bg-[var(--accent-glow)] text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}>
+      {children}
+    </button>
+  );
+}
+
+/** A labelled header toggle (Tasks, Focus). */
+function PillButton({ active, onClick, title, children }: { active?: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className={`relative flex h-8 min-w-8 items-center justify-center gap-1 rounded-lg px-1.5 text-[11px] transition-colors ${active ? 'bg-[var(--accent-glow)] text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'}`}
+    >
       {children}
     </button>
   );

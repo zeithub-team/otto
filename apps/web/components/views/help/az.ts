@@ -12,7 +12,7 @@ const text: HelpText = {
   next: 'Sonrakı',
   openWindow: 'Ayrıca pəncərədə aç',
   quick: [
-    { n: '1', title: 'Model qoşun', text: 'Lokal Ollama («Modellər» tabı) və ya Parametrlərdə pulsuz bulud açarı.', view: 'models' },
+    { n: '1', title: 'Model qoşun', text: 'Lokal Ollama (Parametrlər → Modellər) və ya Parametrlərdə pulsuz bulud açarı.', view: 'models' },
     { n: '2', title: 'Layihə açın', text: '«Yeni layihə» → qovluq seçin. Layihə kliklə açılır, çatlar onun içindədir.', view: 'chat' },
     { n: '3', title: 'Tapşırıq verin', text: 'Çatda nə edəcəyini yazın. Agent faylları oxuyur, kod yazır və səhifəni brauzerdə yoxlayır.', view: 'chat' },
   ],
@@ -21,11 +21,11 @@ const text: HelpText = {
       id: 'start', title: 'Sürətli başlanğıc',
       lead: 'Quraşdırmadan ilk nəticəyə qədər üç addım.',
       items: [
-        '**Model.** Lokal: «Modellər» tabı → Ollama modeli yükləyin (kod üçün `qwen2.5-coder` və ya `qwen3-coder` uyğundur). Bulud: Parametrlər → Bulud modelləri → OpenRouter, Groq və ya Gemini-nin pulsuz açarını yapışdırın.',
+        '**Model.** Lokal: Parametrlər → Modellər → Ollama modeli yükləyin (kod üçün `qwen2.5-coder` və ya `qwen3-coder` uyğundur). Bulud: Parametrlər → Bulud modelləri → OpenRouter, Groq və ya Gemini-nin pulsuz açarını yapışdırın.',
         '**Layihə.** «Yeni layihə» → kodu olan qovluq. Çatlar «Yeni çat» düyməsi ilə yaradılır; layihəyə klik yalnız onu açır.',
         '**Sorğu.** Tapşırığı sadə dillə yazın: «abunə formu əlavə et və işlədiyini yoxla». **Tools** düyməsini yandırın — onsuz model yalnız mətnlə cavab verir, faylları dəyişmir.',
         'İlk işə salınmada qurulum ustası dil, sxem və paketləri soruşur; hamısını sonradan dəyişmək olar.',
-        '**Nə haradadır:** Çat, Fayllar, Məlumat və SSH — yuxarı paneldə; Agentlər, Servislər, Modellər və Plaginlər — sol yan panelin yuxarısında; Önizləmə, Kod rejimi və hesab — sağ yuxarıdakı nişanlar.',
+        '**Nə haradadır:** layihələr və onların söhbətləri sol paneldədir, onun aşağısında Plaginlər, Qoşulmalar, Sənədlər və Parametrlər; layihənin alətləri (Çat, Önizləmə, Fayllar, Məlumat, SSH, Agentlər, Servislər, Terminal, Tapşırıqlar) sağ kənardakı ikonlardır; yuxarıda layihə və onun Git budağı.',
       ],
       links: [
         { label: 'Modellər', view: 'models' },
@@ -207,6 +207,7 @@ const text: HelpText = {
         '**Fayllar:** solda bu kompüter, sağda server; yolu əllə yazın (Enter), Ctrl ilə seçin, **→ / ←** düymələri və ya panellər arasında və Windows Explorer-dən sürükləməklə köçürün. Adı dəyiş, chmod, sil, yeni qovluq; iki klik mətn faylını redaktə üçün açır (Ctrl+S).',
         '**Ötürmə jurnalı** panellərin altında: hər yükləmə, endirmə və əməliyyat vaxtı, müddəti və dəqiq xəta mətni ilə; kopyalamaq və təmizləmək olar.',
         '**Əmrlər:** hər əmr serverdə icra olunur, cari qovluq saxlanılır, ↑/↓ tarixçə, Tab ilə tamamlama. İnteraktiv proqramlar (vim, top) dəstəklənmir.',
+        '**Layihənin serverləri:** serveri bir və ya bir neçə layihəyə bağlamaq olar; SSH tabında əvvəlcə «Bu layihə» göstərilir. Agent onları özü tapır (`ssh_servers`, `ssh_open`), serverdəki `git` isə github.com üçün HTTPS ilə GitHub qoşulmasının tokenindən istifadə edir.',
       ],
     },
     {
@@ -266,6 +267,7 @@ const text: HelpText = {
         'Layihələr, çatlar, tapşırıqlar və açarlar lokal olaraq tətbiq məlumatları qovluğunda saxlanılır. Lokal modellər şəbəkəyə heç nə göndərmir.',
         'Bulud modelləri yalnız sorğuya düşəni alır: mesajınızı, çat tarixçəsini və agentin oxuduğu faylların məzmununu.',
         'Agent layihə qovluğundan kənara çıxmır. Tətbiq serveri yalnız `127.0.0.1` üzərində dinləyir.',
+        '**Telefondan giriş** (Parametrlər → Server və məlumat) standart olaraq söndürülüb. Aktiv olduqda yalnız yerli şəbəkənizdə ikinci port açılır; QR kodu telefonla skan edin (eyni Wi‑Fi). Heç nə quraşdırmaq lazım deyil: otto-nun öz icra mühiti var. «Yeni açar» bütün cihazları çıxarır.',
       ],
     },
     {

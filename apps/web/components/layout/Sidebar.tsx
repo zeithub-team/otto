@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { Account, Project, ViewType } from '../../types';
 import {
   Plus, Folder, FolderOpen, X, ChevronRight, Link2, FilePlus2,
   Clock, Star, MoreHorizontal, MessageSquare, Home, Trash2, Pencil,
-  Settings as SettingsIcon, BookOpen, Loader2, Search, ExternalLink, PanelLeftClose, PanelLeftOpen,
+  Settings as SettingsIcon, Folder as FolderIcon, BookOpen, Loader2, Search, ExternalLink, PanelLeftClose, PanelLeftOpen,
   Boxes, Puzzle, Cpu, Database, Server, Bot, Cable,
 } from 'lucide-react';
 import { FolderBrowser } from './FolderBrowser';
@@ -53,14 +53,13 @@ function avatarColor(name: string): string {
 function ago(epoch: number, locale: string): string {
   if (!epoch) return '';
   const ms = epoch > 1e12 ? epoch : epoch * 1000;
-  const diff = Math.round((ms - Date.now()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(locale === 'ge' ? 'ka' : locale === 'sp' ? 'es' : locale, { numeric: 'auto', style: 'narrow' });
-  const abs = Math.abs(diff);
-  if (abs < 60) return rtf.format(0, 'second');
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute');
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour');
-  if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), 'day');
-  return rtf.format(Math.round(diff / (86400 * 30)), 'month');
+  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+  const ru = locale === 'ru';
+  if (m < 1) return ru ? 'сейчас' : 'now';
+  if (m < 60) return `${m} ${ru ? 'мин' : 'm'}`;
+  if (m < 1440) return `${Math.round(m / 60)} ${ru ? 'ч' : 'h'}`;
+  if (m < 1440 * 30) return `${Math.round(m / 1440)} ${ru ? 'д' : 'd'}`;
+  return `${Math.round(m / (1440 * 30))} ${ru ? 'мес' : 'mo'}`;
 }
 
 function loadStarred(): number[] {
@@ -176,9 +175,41 @@ export function Sidebar({
 
   // Recent = all projects (backend order); Starred = starred only
   const needle = filter.trim().toLowerCase();
-  const visibleProjects = (section === 'starred' ? projects.filter((p) => starred.includes(p.id)) : projects).filter(
+  const filteredProjects = (section === 'starred' ? projects.filter((p) => starred.includes(p.id)) : projects).filter(
     (p) => !needle || p.name.toLowerCase().includes(needle),
   );
+  // "momcare · backend" and "momcare" share the group "momcare": a group keeps the place of its
+  // first project and folds under a header; projects without a group stay single rows
+  const groupOf = (name: string): string => name.split(' · ')[0].trim();
+  const groupSize = new Map<string, number>();
+  for (const p of filteredProjects) groupSize.set(groupOf(p.name), (groupSize.get(groupOf(p.name)) ?? 0) + 1);
+  const isGrouped = (name: string): boolean => name.includes(' · ') || (groupSize.get(groupOf(name)) ?? 0) > 1;
+  const slot = (p: { id: number; name: string }): string => (isGrouped(p.name) ? groupOf(p.name) : `#${p.id}`);
+  const firstAt = new Map<string, number>();
+  filteredProjects.forEach((p, i) => { if (!firstAt.has(slot(p))) firstAt.set(slot(p), i); });
+  const visibleProjects = [...filteredProjects].sort((a, b) => {
+    const d = (firstAt.get(slot(a)) ?? 0) - (firstAt.get(slot(b)) ?? 0);
+    if (d) return d;
+    const g = groupOf(a.name);
+    if (a.name === g) return -1; // the group's own root project first
+    if (b.name === g) return 1;
+    return a.name.localeCompare(b.name);
+  });
+  const [foldedGroups, setFoldedGroups] = useState<string[]>([]);
+  useEffect(() => {
+    try { setFoldedGroups(JSON.parse(window.localStorage.getItem('otto-folded-groups') ?? '[]') as string[]); } catch { /* ignore */ }
+  }, []);
+  const toggleGroup = (g: string) => setFoldedGroups((prev) => {
+    const folding = !prev.includes(g);
+    // folding a group also folds the chat lists of its projects, so it opens again compact
+    if (folding) {
+      const ids = filteredProjects.filter((p) => isGrouped(p.name) && groupOf(p.name) === g).map((p) => p.id);
+      setCollapsed((c) => [...new Set([...c, ...ids])]);
+    }
+    const next = folding ? [...prev, g] : prev.filter((x) => x !== g);
+    try { window.localStorage.setItem('otto-folded-groups', JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
+  });
 
   const openCreate = () => {
     try {
@@ -233,82 +264,60 @@ export function Sidebar({
     }
   };
 
-  // the everyday views (chat, files, data, ssh) live in the top bar; these stay in the sidebar
-  const NAV: Array<{ id: ViewType; label: string; icon: typeof Home }> = [
-    { id: 'models', label: t('nav.models'), icon: Cpu },
-    { id: 'plugins', label: t('nav.plugins'), icon: Puzzle },
-    { id: 'connectors', label: t('nav.connectors'), icon: Cable },
-  ];
 
   return (
-    <aside className={`${rail ? 'w-[56px]' : 'w-[236px]'} shrink-0 transition-[width] duration-200 border-r border-[var(--border-color)] bg-[var(--bg-secondary)] flex flex-col overflow-hidden relative`}>
+    <aside className={`${rail ? 'w-[64px]' : 'w-[260px]'} shrink-0 transition-[width] duration-200 border-r border-[var(--border-color)] bg-[var(--bg-secondary)] flex flex-col overflow-hidden relative`}>
       {rail ? (
         <>
       {/* Compact rail: icons only */}
-      <div className="flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-1.5 py-2.5">
+      <div className="no-scrollbar flex flex-1 flex-col items-center gap-1.5 overflow-y-auto px-2 py-3">
         <button
           onClick={openCreate}
           title={t('sidebar.newProject')}
           aria-label={t('sidebar.newProject')}
-          className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors glow"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)] transition-colors"
         >
-          <Plus size={17} strokeWidth={2.5} />
+          <Plus size={18} strokeWidth={2.5} />
         </button>
         <button
           onClick={() => onViewChange('home')}
           title={t('sidebar.home')}
           aria-label={t('sidebar.home')}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-color)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
         >
-          <Home size={16} />
+          <Home size={17} />
         </button>
-        <span className="my-1 h-px w-6 bg-[var(--border-color)]" />
-        {NAV.map((item) => (
-          <button key={item.id} onClick={() => onViewChange(item.id)} title={item.label} aria-label={item.label}
-            className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${currentView === item.id ? 'bg-[var(--accent-glow)] text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}>
-            {busy && item.id === 'chat' ? <Loader2 size={15} className="animate-spin" /> : <item.icon size={16} />}
-          </button>
-        ))}
-        <span className="my-1 h-px w-6 bg-[var(--border-color)]" />
+        <span className="my-1 h-px w-7 shrink-0 bg-[var(--border-color)]" />
         {projects.map((project) => {
           const isSelected = selectedProject?.id === project.id;
+          const parts = project.name.split(' · ');
+          const short = parts.length > 1 ? (parts[0].charAt(0) + parts[1].charAt(0)).toUpperCase() : project.name.trim().slice(0, 2).toUpperCase();
           return (
             <button
               key={project.id}
               onClick={() => { onSelectProject(project); onViewChange('chat'); }}
               title={project.name}
               aria-label={project.name}
-              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[13px] font-bold text-white transition-transform hover:scale-105 ${isSelected ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg-secondary)]' : 'opacity-80 hover:opacity-100'}`}
-              style={{ background: avatarColor(project.name) }}
+              className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[12px] font-semibold tracking-tight transition-colors ${isSelected ? 'bg-[var(--accent-glow)] text-[var(--accent)] shadow-[inset_0_0_0_1px_var(--accent)]' : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}
             >
-              {project.name.trim().charAt(0).toUpperCase() || '?'}
+              {short || '?'}
               {isSelected && busy && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--accent)] ring-2 ring-[var(--bg-secondary)]" />}
             </button>
           );
         })}
       </div>
-      <div className="flex flex-col items-center gap-1 border-t border-[var(--border-color)] p-1.5">
-        <button
-          onClick={() => onViewChange('docs')}
-          title={t('sidebar.docs')}
-          aria-label={t('sidebar.docs')}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-        >
-          <BookOpen size={16} />
-        </button>
-        <button
-          onClick={() => onViewChange('settings')}
-          title={t('sidebar.settings')}
-          aria-label={t('sidebar.settings')}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-        >
-          <SettingsIcon size={16} />
-        </button>
+      <div className="flex flex-col items-center gap-0.5 border-t border-[var(--border-color)] py-2">
+        {([['plugins', t('nav.plugins'), Puzzle], ['connectors', t('nav.connectors'), Cable], ['docs', t('sidebar.docs'), BookOpen], ['settings', t('sidebar.settings'), SettingsIcon]] as const).map(([id, label, Icon]) => (
+          <button key={id} onClick={() => onViewChange(id)} title={label} aria-label={label}
+            className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${currentView === id ? 'bg-[var(--accent-glow)] text-[var(--accent)]' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}>
+            <Icon size={16} />
+          </button>
+        ))}
         <button
           onClick={toggleRail}
           title={t('sb.expand')}
           aria-label={t('sb.expand')}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
+          className="mt-1 flex h-9 w-9 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
         >
           <PanelLeftOpen size={16} />
         </button>
@@ -318,16 +327,6 @@ export function Sidebar({
         <>
       {/* Header: create + views */}
       <div className="p-2.5 pb-2 space-y-2">
-        {/* Models, plugins, connectors (chat, files, data, SSH, agents and services are in the top bar) */}
-        <nav className="grid grid-cols-3 gap-0.5">
-          {NAV.map((item) => (
-            <button key={item.id} onClick={() => onViewChange(item.id)} title={item.label}
-              className={`flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] transition-colors ${currentView === item.id ? 'bg-[var(--accent-glow)] text-[var(--accent)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}>
-              <item.icon size={15} />
-              <span className="max-w-full truncate">{item.label}</span>
-            </button>
-          ))}
-        </nav>
 
         <div className="flex items-center gap-1.5">
           <button
@@ -390,18 +389,41 @@ export function Sidebar({
           </div>
         )}
 
-        {visibleProjects.map((project) => {
+        {visibleProjects.map((project, index) => {
           const isSelected = selectedProject?.id === project.id;
           const isStarred = starred.includes(project.id);
           const menuOpen = menuFor === project.id;
-          const folder = project.path.split(/[\\/]/).filter(Boolean).pop() ?? '';
+          const group = isGrouped(project.name) ? groupOf(project.name) : '';
+          const prev = visibleProjects[index - 1];
+          const startsGroup = !!group && (!prev || !isGrouped(prev.name) || groupOf(prev.name) !== group);
+          const folded = !!group && foldedGroups.includes(group) && !needle;
+          const header = startsGroup && (
+            <button
+              onClick={() => toggleGroup(group)}
+              className="mt-2 mb-0.5 flex w-full items-center gap-1 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              <ChevronRight size={12} className={`transition-transform ${folded ? '' : 'rotate-90'}`} />
+              <span className="truncate">{group}</span>
+              {folded && selectedProject && groupOf(selectedProject.name) === group && (
+                <span className="ml-1 flex min-w-0 items-center gap-1 rounded-md bg-[var(--accent-glow)] px-1.5 py-0.5 font-medium normal-case tracking-normal text-[var(--accent)]">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+                  <span className="truncate">{selectedProject.name.slice(selectedProject.name.indexOf(' · ') + 3)}</span>
+                </span>
+              )}
+              <span className="ml-auto font-normal normal-case">{groupSize.get(group)}</span>
+            </button>
+          );
+          if (folded) return header ? <Fragment key={`g-${group}`}>{header}</Fragment> : null;
+          const shown = group && project.name !== group ? project.name.slice(project.name.indexOf(' · ') + 3) : project.name;
           return (
-            <div key={project.id} className="mb-0.5">
+            <Fragment key={project.id}>
+            {header}
+            <div className={`mb-0.5 ${group ? 'ml-3' : ''}`}>
               <div
-                className={`group relative flex items-center gap-2 rounded-lg pl-2 pr-1.5 py-1.5 cursor-pointer transition-colors ${
+                className={`group relative flex h-10 items-center gap-2.5 rounded-xl pl-3 pr-1.5 cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-[var(--accent-glow)] text-[var(--text-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--bg-active)] text-[var(--text-primary)] shadow-[inset_0_0_0_1px_var(--border-color)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-tertiary)] hover:text-[var(--text-primary)]'
                 }`}
                 onClick={() => {
                   if (menuFor !== null) setMenuFor(null);
@@ -409,22 +431,10 @@ export function Sidebar({
                   else { setCollapsed((c) => c.filter((id) => id !== project.id)); onSelectProject(project); }
                 }}
               >
-                {isSelected && <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />}
-                <span
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-white"
-                  style={{ background: avatarColor(project.name) }}
-                  aria-hidden="true"
-                >
-                  {project.name.trim().charAt(0).toUpperCase() || '?'}
-                </span>
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="flex items-center gap-1">
-                    <span className={`truncate text-[13px] ${isSelected ? 'font-semibold' : ''}`}>{project.name}</span>
-                    {isStarred && <Star size={10} className="shrink-0 text-[var(--accent)]" fill="currentColor" />}
-                  </span>
-                  {folder && folder !== project.name && (
-                    <span className="block truncate text-[10px] text-[var(--text-muted)]" title={project.path}>{folder}</span>
-                  )}
+                <FolderIcon size={15} className={`shrink-0 ${isSelected ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`} aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 items-center gap-1" title={project.path}>
+                  <span className={`truncate text-[14px] ${isSelected ? 'font-medium' : ''}`}>{shown}</span>
+                  {isStarred && <Star size={10} className="shrink-0 text-[var(--accent)]" fill="currentColor" />}
                 </span>
 
                 {/* Row actions */}
@@ -437,14 +447,14 @@ export function Sidebar({
                   )}
                   <button
                     onClick={(e) => { e.stopPropagation(); toggleStar(project.id); }}
-                    className={`p-1 rounded ${isStarred ? 'hidden group-hover:block text-[var(--accent)]' : 'hidden group-hover:block text-[var(--text-muted)] hover:text-[var(--accent)]'}`}
+                    className={`p-1 rounded ${isStarred ? 'opacity-0 group-hover:opacity-100 text-[var(--accent)]' : 'opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-[var(--accent)]'}`}
                     title={isStarred ? t('sb.unstar') : t('sb.star')}
                   >
                     <Star size={13} fill={isStarred ? 'currentColor' : 'none'} />
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); setMenuFor(menuOpen ? null : project.id); }}
-                    className={`p-1 rounded ${menuOpen ? 'block text-[var(--text-primary)]' : 'hidden group-hover:block text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                    className={`p-1 rounded ${menuOpen ? 'block text-[var(--text-primary)]' : 'opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
                     title={t('sb.projectMenu')}
                   >
                     <MoreHorizontal size={14} />
@@ -495,14 +505,14 @@ export function Sidebar({
 
               {/* Chats under the selected project */}
               {isSelected && !collapsed.includes(project.id) && (
-                <div className="mt-0.5 mb-1.5 space-y-px">
+                <div className="mb-1.5 ml-[22px] mt-0.5 space-y-px border-l border-[var(--border-color)] pl-2">
                   {chats.map((chat) => {
                     const activeChat = chat.id === selectedChatId;
                     const running = busy && activeChat;
                     return (
                       <div
                         key={chat.id}
-                        className={`group/chat flex items-center justify-between gap-1 rounded-md pl-9 pr-2 py-1 cursor-pointer text-xs transition-colors ${
+                        className={`group/chat flex h-8 items-center justify-between gap-2 rounded-lg pl-2.5 pr-2 cursor-pointer text-[13px] transition-colors ${
                           activeChat
                             ? 'bg-[var(--bg-active)] text-[var(--text-primary)]'
                             : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]'
@@ -528,13 +538,13 @@ export function Sidebar({
                             {running ? (
                               <Loader2 size={12} className="shrink-0 animate-spin text-[var(--accent)]" />
                             ) : (
-                              <MessageSquare size={12} className={`shrink-0 ${activeChat ? 'text-[var(--accent)]' : ''}`} />
+                              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${activeChat ? 'bg-[var(--accent)]' : 'bg-transparent'}`} />
                             )}
                             <span className={`truncate ${activeChat ? 'font-medium' : ''}`}>{chat.title}</span>
                           </span>
                         )}
                         <span className="flex shrink-0 items-center gap-1">
-                          <span className="text-[10px] tabular-nums text-[var(--text-muted)] group-hover/chat:hidden">
+                          <span className="text-[11px] tabular-nums text-[var(--text-muted)] group-hover/chat:hidden">
                             {running ? '' : ago(chat.updated_at || chat.created_at, locale)}
                           </span>
                           <span className="hidden items-center gap-0.5 group-hover/chat:flex">
@@ -558,13 +568,14 @@ export function Sidebar({
                   })}
                   <button
                     onClick={() => onAddChat?.()}
-                    className="mt-0.5 flex w-full items-center gap-1.5 rounded-md border border-dashed border-[var(--border-color)] pl-9 pr-2 py-1 text-xs text-[var(--text-muted)] hover:border-[var(--accent)]/50 hover:text-[var(--accent)] transition-colors"
+                    className="flex h-8 w-full items-center gap-1.5 rounded-lg pl-2.5 pr-2 text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] transition-colors"
                   >
                     <Plus size={12} /> {t('sidebar.newChat')}
                   </button>
                 </div>
               )}
             </div>
+            </Fragment>
           );
         })}
       </div>
@@ -580,23 +591,18 @@ export function Sidebar({
           >
             <PanelLeftClose size={16} />
           </button>
-          <span className="flex-1 text-center text-[10px] text-[var(--text-muted)]">{t('sidebar.search')}</span>
-          <button
-            onClick={() => onViewChange('docs')}
-            title={t('sidebar.docs')}
-            aria-label={t('sidebar.docs')}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <BookOpen size={16} />
-          </button>
-          <button
-            onClick={() => onViewChange('settings')}
-            title={t('sidebar.settings')}
-            aria-label={t('sidebar.settings')}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <SettingsIcon size={16} />
-          </button>
+          <span className="flex-1" />
+          {([['plugins', t('nav.plugins'), Puzzle], ['connectors', t('nav.connectors'), Cable], ['docs', t('sidebar.docs'), BookOpen], ['settings', t('sidebar.settings'), SettingsIcon]] as const).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              onClick={() => onViewChange(id)}
+              title={label}
+              aria-label={label}
+              className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${currentView === id ? 'bg-[var(--accent-glow)] text-[var(--accent)]' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'}`}
+            >
+              <Icon size={16} />
+            </button>
+          ))}
         </div>
       </div>
 

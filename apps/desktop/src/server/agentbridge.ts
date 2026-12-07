@@ -9,8 +9,11 @@
  * The tool set itself (`agentTools`) is shared with Otto's own agent loop, so both see the same tools.
  */
 
+import { githubToken } from './connectors';
 import type * as http from 'node:http';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import * as ssh from './sshclient';
 
 export interface AgentTool {
@@ -38,16 +41,78 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : v === undefined
 function sessionOf(ref: unknown): string {
   const want = str(ref).trim();
   const all = ssh.listSessions();
-  if (!all.length) throw new Error('No SSH session is open. Ask the user to connect to the server in the SSH tab first.');
+  if (!all.length) throw new Error('No SSH session is open. Call ssh_servers and ssh_open to connect to the project’s server, or ask the user to connect in the SSH tab.');
   if (!want && all.length === 1) return all[0].id;
   const hit = all.find((s) => s.id === want || `${s.user}@${s.host}` === want || s.host === want || `${s.user}@${s.host}:${s.port}` === want);
   if (!hit) throw new Error(`No open SSH session "${want}". Open sessions: ${all.map((s) => `${s.user}@${s.host}`).join(', ')}`);
   return hit.id;
 }
 
+/** Otto's data folder, for the saved SSH servers (ssh-profiles.json) and keys; set once at start. */
+let sshDataDir = '';
+let sshProjects: () => Array<{ id: number; name: string }> = () => [];
+export function configureSshTools(opts: { dataDir: string; projects: () => Array<{ id: number; name: string }> }): void {
+  sshDataDir = opts.dataDir;
+  sshProjects = opts.projects;
+}
+
+interface SavedServer { id: string; name: string; host: string; port: number; user: string; auth: 'password' | 'key'; keyId?: string; startPath?: string; projects?: number[] }
+function savedServers(): SavedServer[] {
+  if (!sshDataDir) return [];
+  try {
+    const list = JSON.parse(fs.readFileSync(path.join(sshDataDir, 'ssh-profiles.json'), 'utf8')) as unknown;
+    return Array.isArray(list) ? (list as SavedServer[]) : [];
+  } catch {
+    return [];
+  }
+}
+function projectNames(): Map<number, string> {
+  try {
+    return new Map(sshProjects().map((r) => [r.id, r.name]));
+  } catch {
+    return new Map();
+  }
+}
+
 const cut = (s: string, max = 20_000) => (s.length > max ? `${s.slice(0, max)}\n… (${s.length - max} more characters cut)` : s);
 
 export const sshTools: AgentTool[] = [
+  {
+    name: 'ssh_servers',
+    description: 'List the servers saved in Otto’s SSH tab with the projects each belongs to (user@host, port, start folder). Use ssh_open to connect to one of them; no password or key is needed from the user when the server has a saved key.',
+    properties: {},
+    required: [],
+    approval: () => null,
+    run: async () => {
+      const names = projectNames();
+      const open = new Set(ssh.listSessions().map((x) => `${x.user}@${x.host}`));
+      const list = savedServers();
+      if (!list.length) return 'No servers are saved in the SSH tab.';
+      return list.map((p) => `${p.name}: ${p.user}@${p.host}:${p.port}${p.startPath ? ` (folder ${p.startPath})` : ''}${open.has(`${p.user}@${p.host}`) ? ' [connected]' : ''}${p.auth === 'key' && !p.keyId ? ' [no key chosen: the user must pick one in the SSH tab]' : ''} — projects: ${(p.projects ?? []).map((id) => names.get(id) ?? `#${id}`).join(', ') || 'none'}`).join('\n');
+    },
+  },
+  {
+    name: 'ssh_open',
+    description: 'Connect to a server saved in Otto’s SSH tab (see ssh_servers) with its saved key. server: its name or host. Afterwards the other ssh_* tools work with it.',
+    properties: { server: { type: 'string', description: 'Name or host of a saved server' } },
+    required: ['server'],
+    approval: (a) => ({ kind: 'ssh', text: `ssh connect ${str(a.server)}` }),
+    run: async (a) => {
+      const want = str(a.server).trim().toLowerCase();
+      const p = savedServers().find((x) => x.name.toLowerCase() === want || x.host === want || `${x.user}@${x.host}` === want);
+      if (!p) throw new Error(`No saved server "${str(a.server)}". Saved: ${savedServers().map((x) => x.name).join(', ') || 'none'}`);
+      const already = ssh.listSessions().find((x) => x.host === p.host && x.user === p.user && x.port === p.port);
+      if (already) return `Already connected: ${p.user}@${p.host}`;
+      if (p.auth !== 'key' || !p.keyId) throw new Error(`Server "${p.name}" has no saved key. Ask the user to pick a key for it in the SSH tab (or to connect there once).`);
+      try {
+        await ssh.connect(sshDataDir, { host: p.host, port: p.port, user: p.user, keyId: p.keyId });
+      } catch (exc) {
+        if (exc instanceof ssh.HostKeyError) throw new Error(`The server key of ${p.host} is not trusted yet (${exc.fingerprint}). Ask the user to connect to "${p.name}" once in the SSH tab and confirm the key.`);
+        throw exc;
+      }
+      return `Connected: ${p.user}@${p.host}${p.startPath ? `. Project folder: ${p.startPath}` : ''}`;
+    },
+  },
   {
     name: 'ssh_sessions',
     description: 'List the SSH connections the user has open in Otto’s SSH tab (user@host, port). The ssh_* tools work only on these; if none is open, ask the user to connect first.',
@@ -61,7 +126,7 @@ export const sshTools: AgentTool[] = [
   },
   {
     name: 'ssh_exec',
-    description: 'Run ONE shell command on a server through an open SSH session (e.g. systemctl status nginx, docker ps, tail -n 100 /var/log/syslog). session: "user@host" from ssh_sessions (may be omitted when only one is open). The user may have to approve it.',
+    description: 'Run ONE shell command on a server through an open SSH session (e.g. systemctl status nginx, docker ps, tail -n 100 /var/log/syslog). git commands to github.com over HTTPS get the GitHub connector token automatically (never ask the user to paste a token; for an SSH remote use `git -c url.https://github.com/.insteadOf=git@github.com: pull`). session: "user@host" from ssh_sessions (may be omitted when only one is open). The user may have to approve it.',
     properties: {
       session: { type: 'string', description: 'user@host of an open session' },
       command: { type: 'string', description: 'The command line to run on the server' },
@@ -73,7 +138,14 @@ export const sshTools: AgentTool[] = [
       const command = str(a.command).trim();
       if (!command) return 'ssh_exec needs a non-empty "command".';
       const timeout = Math.min(600, Math.max(1, Number(a.timeout_seconds) || 60)) * 1000;
-      const r = await ssh.exec(sessionOf(a.session), command, timeout);
+      // git on the server authenticates to github.com with the GitHub connector's token, for this command only
+      const token = /\bgit\b/.test(command) ? githubToken() : null;
+      const header = token ? `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` : '';
+      const run = token
+        ? `export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0='http.https://github.com/.extraheader' GIT_CONFIG_VALUE_0='${header}'; ${command}`
+        : command;
+      const r = await ssh.exec(sessionOf(a.session), run, timeout);
+      if (token) for (const k of ['stdout', 'stderr'] as const) r[k] = r[k].split(token).join('***').split(header).join('***');
       return cut(`exit code: ${r.code ?? 'none'} (${r.ms} ms)\n${r.stdout}${r.stderr ? `\n[stderr]\n${r.stderr}` : ''}`);
     },
   },

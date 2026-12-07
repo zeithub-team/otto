@@ -613,15 +613,6 @@ export async function installTool(
   return code;
 }
 
-/** Open the external Tabby terminal in the selected project's folder. */
-export async function openTabby(projectId: number): Promise<void> {
-  const res = await fetch(`${API_BASE}/api/connectors/tabby/open`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project_id: projectId }),
-  });
-  if (!res.ok) throw new Error(await apiError(res, 'Failed to open Tabby'));
-}
 
 // Git accounts API
 export async function fetchAccounts(): Promise<Account[]> {
@@ -1226,6 +1217,8 @@ export interface ProviderLimits {
   perMinute?: number;
   daily?: { used: number; limit: number; remaining: number };
   freeTier?: boolean;
+  balance?: number;
+  dailyCap?: number;
   error?: string;
 }
 
@@ -1340,6 +1333,65 @@ export async function stopRun(projectId: number): Promise<RunState> {
 export interface StarterTemplates {
   gitignore: Array<{ id: string; label: string }>;
   licenses: Array<{ id: string; label: string; holder: boolean }>;
+}
+
+export interface ClaudeImportResult { projects: number; chats: number; messages: number; skipped: number }
+
+/** Import a claude.ai data export (the zip, or its conversations.json) as projects and chats. */
+export async function importClaudeExport(file: File, accountId = 0): Promise<ClaudeImportResult> {
+  const res = await fetch(`${API_BASE}/api/import/claude?account_id=${accountId > 0 ? accountId : 0}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+  });
+  if (!res.ok) throw new Error(await apiError(res, 'Import failed'));
+  return res.json();
+}
+
+export interface Schedule {
+  id: string; projectId: number; title: string; prompt: string; cron: string;
+  model: string | null; enabled: boolean; lastRun: number | null; lastAgentId: string | null; nextRun: number | null;
+}
+
+export async function fetchSchedules(): Promise<Schedule[]> {
+  const res = await fetch(`${API_BASE}/api/schedules`);
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to load schedules'));
+  return res.json();
+}
+
+export async function saveSchedule(body: { id?: string; project_id: number; title?: string; prompt: string; cron: string; model?: string | null; enabled?: boolean }): Promise<Schedule> {
+  const res = await fetch(`${API_BASE}/api/schedules`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to save schedule'));
+  return res.json();
+}
+
+export async function runScheduleNow(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/schedules/${encodeURIComponent(id)}/run`, { method: 'POST' });
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to run schedule'));
+}
+
+export async function deleteSchedule(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to delete schedule'));
+}
+
+/** Memory of every project: one fact per line. */
+export async function fetchMemory(): Promise<string> {
+  const res = await fetch(`${API_BASE}/api/memory`);
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to load memory'));
+  return (await res.json()).text as string;
+}
+
+export async function saveMemory(text: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/memory`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to save memory'));
+}
+
+/** Copy local Claude Code sessions into otto chats now. */
+export async function syncClaudeSessions(): Promise<{ sessions: number; projects: number; messages: number }> {
+  const res = await fetch(`${API_BASE}/api/claude-sync`, { method: 'POST' });
+  if (!res.ok) throw new Error(await apiError(res, 'Sync failed'));
+  return res.json();
 }
 
 export async function fetchTemplates(): Promise<StarterTemplates> {
@@ -1474,3 +1526,25 @@ export async function fetchConnectors(): Promise<ConnectorInfo[]> {
 export const saveConnector = (id: string, values: Record<string, string>) => connectorPost<ConnectorInfo>('save', { id, values });
 export const testConnector = (id: string) => connectorPost<{ tools: number; error?: string }>('test', { id });
 export const removeConnector = (id: string) => connectorPost<{ removed: boolean }>('remove', { id });
+
+// --- access from other devices, shared pages, voice ----------------------
+export interface RemoteStatus { enabled: boolean; running: boolean; port: number; urls: string[] }
+export interface SharedPage { id: string; title: string; source: string; created: string; urls: string[] }
+
+export async function fetchRemote(rotate = false): Promise<RemoteStatus> {
+  const res = await fetch(`${API_BASE}/api/remote${rotate ? '/rotate' : ''}`, { method: rotate ? 'POST' : 'GET' });
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to load remote access'));
+  return res.json();
+}
+
+export async function fetchShares(): Promise<SharedPage[]> {
+  const res = await fetch(`${API_BASE}/api/shares`);
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to load shared pages'));
+  return res.json();
+}
+
+export async function deleteSharedPage(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/shares/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(await apiError(res, 'Failed to remove the page'));
+}
+

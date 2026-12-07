@@ -12,7 +12,7 @@ const text: HelpText = {
   next: 'Successivo',
   openWindow: 'Apri in una finestra separata',
   quick: [
-    { n: '1', title: 'Collega un modello', text: 'Ollama in locale (scheda «Modelli») o una chiave cloud gratuita nelle Impostazioni.', view: 'models' },
+    { n: '1', title: 'Collega un modello', text: 'Ollama in locale (Impostazioni → Modelli) o una chiave cloud gratuita nelle Impostazioni.', view: 'models' },
     { n: '2', title: 'Apri un progetto', text: '«Nuovo progetto» → scegli una cartella. Il progetto si espande al clic, le chat sono al suo interno.', view: 'chat' },
     { n: '3', title: 'Assegna un compito', text: 'Scrivi nella chat cosa fare. L’agente legge i file, scrive il codice e controlla la pagina in un browser.', view: 'chat' },
   ],
@@ -21,11 +21,11 @@ const text: HelpText = {
       id: 'start', title: 'Avvio rapido',
       lead: 'Tre passi dall’installazione al primo risultato.',
       items: [
-        '**Modello.** In locale: scheda «Modelli» → scarica un modello Ollama (per il codice vanno bene `qwen2.5-coder` o `qwen3-coder`). Nel cloud: Impostazioni → Modelli cloud → incolla una chiave gratuita di OpenRouter, Groq o Gemini.',
+        '**Modello.** In locale: Impostazioni → Modelli → scarica un modello Ollama (per il codice vanno bene `qwen2.5-coder` o `qwen3-coder`). Nel cloud: Impostazioni → Modelli cloud → incolla una chiave gratuita di OpenRouter, Groq o Gemini.',
         '**Progetto.** «Nuovo progetto» → una cartella con il codice. Le chat si creano con «Nuova chat»; un clic sul progetto lo espande soltanto.',
         '**Richiesta.** Descrivi il lavoro a parole tue: «aggiungi un modulo di iscrizione e verifica che funzioni». Attiva **Tools**: senza, il modello risponde solo con testo e non modifica i file.',
         'Al primo avvio la procedura guidata chiede lingua, schema e pacchetti; tutto si può cambiare in seguito.',
-        '**Dove si trova cosa:** Chat, File, Dati e SSH sono nella barra in alto; Agenti, Servizi, Modelli e Plugin in cima alla barra laterale sinistra; Anteprima, Modalità codice e account sono le icone in alto a destra.',
+        '**Dove si trova cosa:** i progetti e le loro chat sono nella barra laterale sinistra, in fondo Plugin, Connettori, Documentazione e Impostazioni; gli strumenti del progetto (Chat, Anteprima, File, Dati, SSH, Agenti, Servizi, Terminale, Attività) sono le icone sul bordo destro; in alto il progetto e il suo ramo Git.',
       ],
       links: [
         { label: 'Modelli', view: 'models' },
@@ -207,6 +207,7 @@ const text: HelpText = {
         '**File:** questo computer a sinistra, il server a destra; scrivi un percorso a mano (Invio), seleziona con Ctrl, sposta con **→ / ←** o trascinando tra i pannelli o da Esplora risorse. Rinomina, chmod, elimina, nuova cartella; il doppio clic apre un file di testo per modificarlo (Ctrl+S).',
         '**Registro trasferimenti** sotto i pannelli: ogni caricamento, download e operazione con ora, durata e testo esatto dell’errore; puoi copiarlo o svuotarlo.',
         '**Comandi:** ogni comando gira sul server, la cartella corrente viene mantenuta, cronologia ↑/↓, completamento con Tab. I programmi interattivi (vim, top) non sono supportati.',
+        '**Server del progetto:** un server si può collegare a uno o più progetti; la scheda SSH mostra prima «Questo progetto». L’agente li trova da solo (`ssh_servers`, `ssh_open`) e `git` sul server usa il token del connettore GitHub per github.com via HTTPS.',
       ],
     },
     {
@@ -266,6 +267,7 @@ const text: HelpText = {
         'Progetti, chat, attività e chiavi sono salvati in locale, nella cartella dati dell’app. I modelli locali non inviano nulla in rete.',
         'I modelli cloud ricevono solo ciò che è nella richiesta: il tuo messaggio, la cronologia della chat e il contenuto dei file letti dall’agente.',
         'L’agente resta dentro la cartella del progetto. Il server dell’app ascolta solo su `127.0.0.1`.',
+        '**Accesso dal telefono** (Impostazioni → Server e dati) è disattivato di default. Se attivo, si apre una seconda porta solo nella tua rete locale; scansiona il codice QR con il telefono (stesso Wi‑Fi). Non serve installare nulla: otto ha il proprio runtime. «Nuova chiave» disconnette tutti i dispositivi.',
       ],
     },
     {

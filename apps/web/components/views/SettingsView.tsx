@@ -6,8 +6,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Palette, Check, Languages, SlidersHorizontal, Cpu, Bot, FolderCog, SquareTerminal, Server, Info, Loader2, FolderOpen, RotateCcw, Zap, ShieldCheck, Volume2 } from 'lucide-react';
 import { playSound, setSoundsEnabled, soundsEnabled } from '../../lib/sounds';
 import { CloudProviders } from './CloudProviders';
+import { ModelsView } from './ModelsView';
 import { SkillsPanel } from './SkillsPanel';
 import { ProjectsRoot } from './ProjectsRoot';
+import { RemoteCard } from './settings/RemoteCard';
+import { ClaudeImport } from './settings/ClaudeImport';
+import { MemoryCard } from './settings/MemoryCard';
 import { SettingField } from './settings/SettingField';
 import { RolesCard } from './settings/RolesCard';
 import { useAppSettings, type AppSettingsApi } from './settings/useAppSettings';
@@ -30,7 +34,7 @@ const PAGES: Array<{ id: Page; icon: typeof Cpu }> = [
 
 const PAGE_KEY = 'otto-settings-page';
 
-type Bridge = { appVersion?: string; relaunch?: unknown; revealPath?: (p: string) => Promise<string>; versions?: Record<string, string>; platform?: string };
+type Bridge = { updates?: boolean; appVersion?: string; relaunch?: unknown; revealPath?: (p: string) => Promise<string>; versions?: Record<string, string>; platform?: string };
 const desktopBridge = (): Bridge | undefined => (typeof window === 'undefined' ? undefined : (window as unknown as { ottoDesktop?: Bridge }).ottoDesktop);
 
 function Section({ icon: Icon, title, hint, children }: { icon?: typeof Cpu; title: string; hint?: string; children: ReactNode }) {
@@ -173,12 +177,48 @@ function ServerInfo({ api }: { api: AppSettingsApi }) {
   );
 }
 
+type UpdateInfo = { current: string; latest?: string | null; available: boolean; url?: string | null; checked?: string | null; error?: string | null };
+
+/** Updates (desktop app v3): GitHub releases, checked every 6 hours and on demand. */
+function Updates() {
+  const { t } = useT();
+  const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void fetch('/api/host/update').then((r) => r.json()).then(setInfo).catch(() => {}); }, []);
+  const check = async () => {
+    setBusy(true);
+    try { setInfo(await fetch('/api/host/update/check', { method: 'POST' }).then((r) => r.json())); } finally { setBusy(false); }
+  };
+  const status = !info?.checked ? t('upd.never')
+    : info.error ? `${t('upd.failed')}: ${info.error}`
+    : info.available ? t('upd.available', { v: info.latest ?? '' })
+    : t('upd.latest');
+  return (
+    <>
+      <h3 className="mb-2 mt-6 text-xs uppercase tracking-wider text-[var(--text-muted)]">{t('upd.title')}</h3>
+      <div className="flex items-center gap-3 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] p-4 text-sm">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${info?.available ? 'bg-[var(--accent)]' : info?.error ? 'bg-[var(--error)]' : 'bg-[var(--text-muted)]'}`} />
+        <div className="min-w-0 flex-1">
+          <div className="text-[var(--text-primary)]">{status}</div>
+          <div className="text-xs text-[var(--text-muted)]">{t('upd.auto')}{info?.checked ? ` · ${t('upd.checked')} ${new Date(info.checked).toLocaleString()}` : ''}</div>
+        </div>
+        {info?.available && (
+          <button type="button" onClick={() => void fetch('/api/host/update/open', { method: 'POST' })} className="rounded-lg bg-[var(--accent)] px-3 py-2 text-xs font-semibold text-[var(--on-accent)]">{t('upd.download')}</button>
+        )}
+        <button type="button" disabled={busy} onClick={() => void check()} className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-color)] px-3 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-60">
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}{t('upd.check')}
+        </button>
+      </div>
+    </>
+  );
+}
+
 function About() {
   const { t } = useT();
   const bridge = desktopBridge();
   const rows: Array<[string, string]> = [
     ['zeithub.otto', bridge?.appVersion || CHANGELOG[0]?.version || '—'],
-    ...(bridge?.versions ? ([['Electron', bridge.versions.electron], ['Chromium', bridge.versions.chrome], ['Node.js', bridge.versions.node]] as Array<[string, string]>) : []),
+    ...(bridge?.versions ? (Object.entries(bridge.versions).filter(([, v]) => Boolean(v)) as Array<[string, string]>) : []),
     ...(bridge?.platform ? ([[t('set.about.platform'), bridge.platform]] as Array<[string, string]>) : []),
   ];
   return (
@@ -192,6 +232,7 @@ function About() {
         ))}
       </dl>
       <p className="mt-3 text-xs text-[var(--text-muted)]">{t('settings.servicesHint')}</p>
+      {bridge?.updates && <Updates />}
       <h3 className="mb-2 mt-6 text-xs uppercase tracking-wider text-[var(--text-muted)]">{t('set.about.changelog')}</h3>
       <ul className="space-y-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-secondary)] p-4 text-sm">
         {CHANGELOG.map((r) => (
@@ -210,7 +251,7 @@ function About() {
   );
 }
 
-export function SettingsView() {
+export function SettingsView({ accountId = 0, onProjectsChanged }: { accountId?: number; onProjectsChanged?: () => void } = {}) {
   const { t } = useT();
   const api = useAppSettings();
   // the subscription switches act at once (sign-in starts, models appear), so they are saved at once too
@@ -292,6 +333,8 @@ export function SettingsView() {
                 <Section icon={Cpu} title={t('settings.models.local')} hint={t('settings.models.localHint')}>
                   <Fields api={api} page="models" extra={{ 'ollama.url': <OllamaTest api={api} />, 'claude.cli': api.value('claude.cli') ? <SubscriptionAuth kind="claude" autoLogin /> : null, 'codex.cli': api.value('codex.cli') ? <SubscriptionAuth kind="codex" autoLogin /> : null }} />
                 </Section>
+                {/* the list of available models (was its own page) */}
+                <div className="-mx-6 mt-6 flex flex-col"><ModelsView /></div>
               </>
             )}
             {page === 'agent' && (
@@ -299,16 +342,18 @@ export function SettingsView() {
                 <Section icon={Bot} title={t('settings.nav.agent')}>
                   <Fields api={api} page="agent" />
                 </Section>
+                <MemoryCard />
                 <SkillsPanel />
               </>
             )}
-            {page === 'projects' && <ProjectsRoot />}
+            {page === 'projects' && <><ProjectsRoot /><div className="mt-6"><Fields api={api} page="projects" /></div><ClaudeImport accountId={accountId} onImported={onProjectsChanged} /></>}
             {page === 'terminal' && <Fields api={api} page="terminal" />}
             {page === 'permissions' && <Fields api={api} page="permissions" />}
             {page === 'server' && (
               <>
                 <Fields api={api} page="server" />
                 <ServerInfo api={api} />
+                <RemoteCard />
                 {desktop && (
                   <button type="button" onClick={() => void restart()} disabled={restarting} className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-[var(--border-color)] px-3 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)]/40 hover:text-[var(--text-primary)] disabled:opacity-50">
                     {restarting ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} {t('set.server.restartApp')}

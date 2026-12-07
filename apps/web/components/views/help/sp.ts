@@ -12,7 +12,7 @@ const text: HelpText = {
   next: 'Siguiente',
   openWindow: 'Abrir en una ventana aparte',
   quick: [
-    { n: '1', title: 'Conecta un modelo', text: 'Ollama local (pestaña «Modelos») o una clave de nube gratuita en Ajustes.', view: 'models' },
+    { n: '1', title: 'Conecta un modelo', text: 'Ollama local (Ajustes → Modelos) o una clave de nube gratuita en Ajustes.', view: 'models' },
     { n: '2', title: 'Abre un proyecto', text: '«Nuevo proyecto» → elige una carpeta. El proyecto se expande al hacer clic; los chats están dentro.', view: 'chat' },
     { n: '3', title: 'Dale una tarea', text: 'Escribe en el chat qué hacer. El agente lee archivos, escribe código y comprueba la página en un navegador.', view: 'chat' },
   ],
@@ -21,11 +21,11 @@ const text: HelpText = {
       id: 'start', title: 'Inicio rápido',
       lead: 'Tres pasos desde la instalación hasta el primer resultado.',
       items: [
-        '**Modelo.** En local: pestaña «Modelos» → descarga un modelo de Ollama (para código sirven `qwen2.5-coder` o `qwen3-coder`). En la nube: Ajustes → Modelos en la nube → pega una clave gratuita de OpenRouter, Groq o Gemini.',
+        '**Modelo.** En local: Ajustes → Modelos → descarga un modelo de Ollama (para código sirven `qwen2.5-coder` o `qwen3-coder`). En la nube: Ajustes → Modelos en la nube → pega una clave gratuita de OpenRouter, Groq o Gemini.',
         '**Proyecto.** «Nuevo proyecto» → una carpeta con código. Los chats se crean con «Nuevo chat»; hacer clic en un proyecto solo lo expande.',
         '**Petición.** Describe la tarea con tus palabras: «añade un formulario de suscripción y comprueba que funciona». Activa **Tools**: sin él, el modelo solo responde con texto y no cambia archivos.',
         'En el primer arranque el asistente de configuración pregunta idioma, esquema y paquetes; todo se puede cambiar después.',
-        '**Dónde está cada cosa:** Chat, Archivos, Datos y SSH en la barra superior; Agentes, Servicios, Modelos y Complementos arriba de la barra lateral izquierda; Vista previa, Modo código y la cuenta son los iconos de arriba a la derecha.',
+        '**Dónde está cada cosa:** los proyectos y sus chats están en la barra lateral izquierda, abajo Plugins, Conectores, Documentación y Ajustes; las herramientas del proyecto (Chat, Vista previa, Archivos, Datos, SSH, Agentes, Servicios, Terminal, Tareas) son los iconos del borde derecho; arriba, el proyecto y su rama Git.',
       ],
       links: [
         { label: 'Modelos', view: 'models' },
@@ -207,6 +207,7 @@ const text: HelpText = {
         '**Archivos:** este equipo a la izquierda, el servidor a la derecha; escribe una ruta a mano (Intro), selecciona con Ctrl, mueve con **→ / ←** o arrastrando entre paneles o desde el Explorador de Windows. Renombrar, chmod, eliminar, nueva carpeta; doble clic abre un archivo de texto para editarlo (Ctrl+S).',
         '**Registro de transferencias** bajo los paneles: cada subida, descarga y operación con hora, duración y el texto exacto del error; puedes copiarlo o limpiarlo.',
         '**Comandos:** cada comando se ejecuta en el servidor, se mantiene la carpeta actual, historial ↑/↓, autocompletado con Tab. Los programas interactivos (vim, top) no son compatibles.',
+        '**Servidores del proyecto:** un servidor se puede vincular a uno o varios proyectos; la pestaña SSH muestra primero «Este proyecto». El agente los encuentra solo (`ssh_servers`, `ssh_open`) y `git` en el servidor usa el token del conector de GitHub para github.com por HTTPS.',
       ],
     },
     {
@@ -266,6 +267,7 @@ const text: HelpText = {
         'Proyectos, chats, tareas y claves se guardan en local, en la carpeta de datos de la app. Los modelos locales no envían nada por la red.',
         'Los modelos en la nube reciben solo lo que va en la petición: tu mensaje, el historial del chat y el contenido de los archivos que el agente leyó.',
         'El agente permanece dentro de la carpeta del proyecto. El servidor de la app escucha solo en `127.0.0.1`.',
+        '**Acceso desde el teléfono** (Ajustes → Servidor y datos) está desactivado por defecto. Al activarlo se abre un segundo puerto solo en tu red local; escanea el código QR con el teléfono (mismo Wi‑Fi). No hace falta instalar nada: otto lleva su propio entorno. «Nueva clave» desconecta todos los dispositivos.',
       ],
     },
     {

@@ -6,8 +6,8 @@ import * as os from 'os';
 import { randomBytes } from 'crypto';
 import { spawnSync } from 'child_process';
 import { startEmbeddedServer } from './server';
-import { holdCloseForTabby, installTabby } from './tabby';
 import { startUpdateChecks } from './updates';
+import { installTray, isQuitting, showWindow } from './tray';
 
 const isDev = process.argv.includes('--dev');
 
@@ -31,7 +31,6 @@ if (process.platform === 'darwin') {
 const apiPort = Number(process.env.OTTO_PORT ?? 8000);
 
 let mainWindow: BrowserWindow | null = null;
-installTabby(() => mainWindow);
 let server: Awaited<ReturnType<typeof startEmbeddedServer>> | null = null;
 
 // Reveal a folder in Explorer — requested by the renderer (Edit project dialog)
@@ -184,13 +183,10 @@ function createWindow(): void {
   // The application menu is gone (it swallowed the page's own hotkeys), so the
   // standard shortcuts and the right-click menu are provided here.
   installStandardShortcuts(mainWindow, isDev);
-  // Tabby's window is a child of ours while embedded: give it back before ours is destroyed
-  mainWindow.on('close', (event) => {
-    if (mainWindow && holdCloseForTabby(mainWindow)) event.preventDefault();
-  });
-
+  // closing hides to the tray (tray.ts); started with Windows (--hidden) it stays there
+  installTray(mainWindow, () => mainWindow, resolveIcon(), app.getPath('userData'));
   mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
+    if (!process.argv.includes('--hidden')) mainWindow?.show();
   });
 
   // No popup windows except the documentation (same origin, `?docs=1`);
@@ -244,10 +240,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    showWindow(mainWindow);
   });
 
   app.whenReady().then(() => {

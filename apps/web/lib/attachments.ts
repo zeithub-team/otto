@@ -30,7 +30,7 @@ export function splitAttachments(content: string): { text: string; files: Attach
 
 /** Text large enough that it belongs in an attachment card rather than in the message box. */
 export function isBulkyText(text: string): boolean {
-  return text.length > 1500 || text.split('\n').length > 25;
+  return text.length > 800 || text.split('\n').length > 12;
 }
 
 /** File name and extension guessed for pasted text: JSON, HTML/XML or plain text. */

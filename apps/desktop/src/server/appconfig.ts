@@ -16,7 +16,7 @@ export type SettingKind = 'number' | 'text' | 'select' | 'bool';
 
 export interface SettingDef {
   key: string;
-  page: 'models' | 'agent' | 'terminal' | 'permissions' | 'server' | 'roles';
+  page: 'models' | 'agent' | 'terminal' | 'permissions' | 'server' | 'roles' | 'projects';
   kind: SettingKind;
   default: string | number | boolean;
   min?: number;
@@ -52,10 +52,15 @@ export const SETTINGS: SettingDef[] = [
   { key: 'roles.chain', page: 'roles', kind: 'bool', default: true },
   { key: 'claude.cli', page: 'models', kind: 'bool', default: false },
   { key: 'codex.cli', page: 'models', kind: 'bool', default: false },
-  { key: 'terminal.shell', page: 'terminal', kind: 'select', default: 'auto', options: ['auto', 'powershell', 'pwsh', 'cmd', 'bash', 'zsh', 'tabby'] },
+  // copy local Claude Code sessions into otto chats every few minutes (claudesync.ts)
+  { key: 'claude.sync', page: 'projects', kind: 'bool', default: false },
+  { key: 'terminal.shell', page: 'terminal', kind: 'select', default: 'auto', options: ['auto', 'powershell', 'pwsh', 'cmd', 'bash', 'zsh'] },
   { key: 'permissions.terminal', page: 'permissions', kind: 'select', default: 'ask', options: ['ask', 'allow'] },
   { key: 'permissions.ssh', page: 'permissions', kind: 'select', default: 'ask', options: ['ask', 'allow', 'off'] },
   { key: 'permissions.connectors', page: 'permissions', kind: 'select', default: 'ask', options: ['ask', 'allow', 'off'] },
+  // access from a phone or another computer on the local network (remote.ts)
+  { key: 'remote.enabled', page: 'server', kind: 'bool', default: false },
+  { key: 'remote.port', page: 'server', kind: 'number', default: 7845, min: 1024, max: 65535 },
   { key: 'server.port', page: 'server', kind: 'number', default: DEFAULT_PORT, min: 1024, max: 65535, restart: true },
 ];
 

@@ -17,7 +17,7 @@ const GROUPS: Record<string, string[]> = {
   app: ['otto_appearance', 'otto_open', 'otto_settings', 'otto_about'],
   tasks: ['otto_tasks'],
   services: ['otto_stack', 'otto_docker', 'run_command'],
-  ssh: ['ssh_connect', 'ssh_sessions', 'ssh_exec', 'ssh_list', 'ssh_read_file', 'ssh_write_file', 'ssh_disconnect'],
+  ssh: ['ssh_servers', 'ssh_open', 'ssh_connect', 'ssh_sessions', 'ssh_exec', 'ssh_list', 'ssh_read_file', 'ssh_write_file', 'ssh_disconnect'],
   run: ['otto_stack', 'run_command', 'otto_preview', 'otto_docker', 'list_files', 'read_file'],
   deploy: ['otto_stack', 'list_files', 'read_file', 'write_file', 'replace_in_file', 'run_command', 'otto_docker'],
   code: ['list_files', 'read_file', 'search_files', 'replace_in_file', 'write_file', 'append_file', 'delete_file', 'otto_preview', 'use_skill', 'read_skill_file', 'ask_user'],
@@ -25,7 +25,9 @@ const GROUPS: Record<string, string[]> = {
   // only offered while the chat's Web switch is on (the tool list itself is filtered by it)
   web: ['web_search', 'fetch_url'],
   // only offered while a service is connected (Connectors)
-  connectors: ['connector_tools', 'connector_call'],
+  connectors: ['connector_tools', 'connector_call', 'github'],
+  memory: ['remember', 'forget'],
+  share: ['share_page', 'list_files'],
 };
 
 const KINDS: Array<[string, RegExp]> = [
@@ -37,6 +39,8 @@ const KINDS: Array<[string, RegExp]> = [
   ['run', /(запуст|подними|подним|\bstart\b|\brun\b|serve|превью|preview|покажи|показать|открой в браузер|dev[- ]?сервер|dev server|işə sal)/i],
   ['code', /(файл|file|код|code|html|css|\bjs\b|javascript|typescript|php|python|страниц|page|лендинг|landing|функци|function|компонент|component|исправ|почини|fix|замени|replace|измени|change|добав|add|создай|create|сгенерир|generate|напиши|write|верст|стил|style|удали|delete|remove|fayl)/i],
   ['connectors', /(figma|miro|jira|linear|asana|trello|notion|confluence|slack|github|gitlab|sentry|supabase|коннектор|connector|подключени[ея] (к )?сервис|issue|тикет|ticket|макет|дизайн|design|доск[уаеи]|board|пулл?.?реквест|pull request|\bpr\b|merge request)/i],
+  ['share', /(подели|поделить|расшар|ссылк\w* на страниц|опубликуй|publish|share|link to (the )?page)/i],
+  ['memory', /(запомни|запомина|не забудь|забудь|помни,|remember|forget|yadda saxla)/i],
   ['web', /(интернет|в сети|поищи|найди в|загугли|погугли|гугл|search the web|web search|search online|online|google|актуальн|свеж|последн\w* верси|latest|новост|news|документаци|\bdocs?\b|курс (валют|доллар|евро)|погод|https?:\/\/|www\.)/i],
 ];
 
@@ -81,6 +85,8 @@ const SHORT: Record<string, string> = {
   otto_about: 'what Otto has and its current state. args: {}',
   otto_tasks: 'the project\'s task list. args: {action: "list"} | {action: "add", items: [{title, detail?, status?}]} | {action: "update", id, status: todo|in_progress|done} | {action: "delete", id}',
   ssh_connect: 'connect to a server over SSH. args: {host, user, password?, key?, port?}',
+  ssh_servers: 'list saved servers and their projects. args: {}',
+  ssh_open: 'connect to a saved server with its key. args: {server}',
   ssh_sessions: 'list open SSH connections. args: {}',
   ssh_exec: 'run a command on a connected server. args: {session?, command}',
   connector_tools: 'list what a connected service (Figma, GitHub, Jira, Notion…) can do. args: {connector}',

@@ -5,6 +5,7 @@
  * exactly like the Python `json.dumps(..., ensure_ascii=False)` chunks, so the
  * WebSocket layer can forward them untouched.
  */
+import { projectContext } from './memory';
 import { runWebTool, WEB_TOOLS } from './web';
 import { previewPage, runInPage } from './preview';
 import { Agent, fetch as undiciFetch } from 'undici';
@@ -1186,11 +1187,13 @@ export async function* generateResponse(
     const codexBridge = edits ? openBridge([...bridgeTools(root, Number(pid) || null, codexShowUrl), ...appTools(codexUi, codexApprove)], codexApprove) : { url: null, close: () => undefined };
     const run = runCodex(binary, root, withHistory(prompt, options.history), {
       model: String(options.model),
+      images: images ?? undefined,
       edits,
       mcpUrl: codexBridge.url ?? undefined,
       systemNote: [
         'You are working inside zeithub.otto, an IDE, in the project folder. Answer in the language of the user.',
         options.extraSystem ?? '',
+        projectContext(root),
         options.tasksNote ?? '',
         skillsPrompt(enabledSkills(root, profileKey(options.projectId, options.model)), prompt, false),
         edits ? '' : 'Read-only session: do not change files; explain what to change instead.',
@@ -1340,6 +1343,7 @@ export async function* generateResponse(
       systemNote: [
         'You are working inside zeithub.otto, an IDE. Answer in the language of the user.',
         options.extraSystem ?? '',
+        projectContext(root),
         options.tasksNote ?? '',
         skillsPrompt(enabledSkills(root, profileKey(options.projectId, options.model)), prompt, false),
         bridge.url ? OTTO_GUIDE.replace(/\b(otto_\w+|ssh_\w+|run_command)\b/g, 'mcp__otto__$1') : '',
@@ -1603,6 +1607,9 @@ ${webRules}Порядок работы:
   const harnessProfile = options.harness !== undefined ? options.harness : getProfile(String(options.model ?? ''));
   if (toolsEnabled && profileSystemText(harnessProfile)) systemContent += '\n\n' + profileSystemText(harnessProfile);
   if (toolsEnabled && connectorsNote()) systemContent += '\n\n' + connectorsNote();
+  // OTTO.md of the project and the remembered facts (memory.ts)
+  const memoryNote = projectContext(root);
+  if (memoryNote) systemContent += '\n\n' + memoryNote;
   if (options.extraSystem) systemContent +='\n\n' + options.extraSystem;
   if (toolsEnabled && options.tasksNote) systemContent += '\n\n' + options.tasksNote;
   const messages: Message[] = [

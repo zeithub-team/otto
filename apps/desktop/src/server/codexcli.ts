@@ -50,7 +50,7 @@ export function codexEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessE
   return env;
 }
 
-export function codexArgs(o: { model: string; cwd: string; edits: boolean; systemNote?: string; mcpUrl?: string }): string[] {
+export function codexArgs(o: { model: string; cwd: string; edits: boolean; systemNote?: string; mcpUrl?: string; imageFiles?: string[] }): string[] {
   const id = o.model.slice(CODEX_PREFIX.length);
   const args = ['exec', '--json', '--skip-git-repo-check', '--ephemeral', '-C', o.cwd, '--sandbox', o.edits ? 'workspace-write' : 'read-only'];
   if (id && id !== 'default') args.push('-m', id);
@@ -62,6 +62,7 @@ export function codexArgs(o: { model: string; cwd: string; edits: boolean; syste
       '-c', 'mcp_servers.otto.default_tools_approval_mode="approve"',
     );
   }
+  for (const file of o.imageFiles ?? []) args.push('-i', file);
   args.push('-');
   return args;
 }
@@ -74,8 +75,22 @@ export interface CodexRun {
   inject: (ev: Record<string, unknown>) => void;
 }
 
-export function runCodex(binary: string, cwd: string, prompt: string, o: { model: string; edits: boolean; systemNote?: string; mcpUrl?: string }): CodexRun {
-  const child: ChildProcess = spawn(binary, codexArgs({ ...o, cwd }), { cwd, env: codexEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], shell: binary.endsWith('.cmd') });
+/** Base64 images (the chat's attachments) as temp files for `codex exec -i`. */
+function imageFiles(images: string[] | undefined): string[] {
+  if (!images?.length) return [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'otto-codex-img-'));
+  return images.map((b64, i) => {
+    const data = b64.replace(/^data:[^,]*,/, '');
+    const ext = data.startsWith('iVBOR') ? 'png' : data.startsWith('/9j/') ? 'jpg' : data.startsWith('R0lG') ? 'gif' : data.startsWith('UklG') ? 'webp' : 'png';
+    const file = path.join(dir, `image-${i + 1}.${ext}`);
+    fs.writeFileSync(file, Buffer.from(data, 'base64'));
+    return file;
+  });
+}
+
+export function runCodex(binary: string, cwd: string, prompt: string, o: { model: string; edits: boolean; systemNote?: string; mcpUrl?: string; images?: string[] }): CodexRun {
+  const files = imageFiles(o.images);
+  const child: ChildProcess = spawn(binary, codexArgs({ ...o, cwd, imageFiles: files }), { cwd, env: codexEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], shell: binary.endsWith('.cmd') });
   let errText = '';
   child.stderr?.on('data', (d: Buffer) => { if (errText.length < 8000) errText += d.toString('utf8'); });
   // Otto's rules go first in the prompt (exec has no separate system prompt)
@@ -98,7 +113,7 @@ ${prompt}` : prompt, 'utf8');
         if (line) { try { push(JSON.parse(line) as Record<string, unknown>); } catch { /* not an event */ } }
       }
     });
-    child.on('close', () => push(null));
+    child.on('close', () => { push(null); for (const f of files) fs.rm(path.dirname(f), { recursive: true, force: true }, () => undefined); });
     child.on('error', (e) => { errText += e.message; push(null); });
     for (;;) {
       if (queue.length === 0) await new Promise<void>((r) => { wake = r; });

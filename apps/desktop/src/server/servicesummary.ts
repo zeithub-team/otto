@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * "How many services of each project are running": one `docker ps -a` for all projects, matched to a
  * project by the Compose working folder. Shown next to every project and on the Services button.
@@ -82,3 +83,14 @@ export function serviceSummary(projects: Array<{ id: number; path: string }>): {
 
 /** After a start / stop the next request must see the change. */
 export function forgetServiceSummary(): void { cache = null; }
+
+/**
+ * The Docker Compose project name of a project: the folder name plus a short hash of the full path.
+ * Compose's default is the bare folder name, so two projects in folders both named "app" or "backend"
+ * shared one stack and replaced each other's containers.
+ */
+export function composeProjectName(projectPath: string): string {
+  const folder = path.basename(projectPath).toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'project';
+  const hash = createHash('sha1').update(path.resolve(projectPath).toLowerCase()).digest('hex').slice(0, 6);
+  return `${folder}-${hash}`;
+}

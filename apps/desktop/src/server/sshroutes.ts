@@ -1,5 +1,6 @@
 /** `/api/ssh/*` endpoints: one handler per action, all POST with a JSON body. */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   HostKeyError, chmod, forgetSecret, loadSecret, saveSecret, savedSecretIds, connect, deleteKey, disconnect, download, downloadsDir, exec, forgetHost, generateKey, importKey,
@@ -9,10 +10,19 @@ import {
 export const SSH_ROUTES: ReadonlyArray<{ path: string; methods: string[] }> = [
   'keys', 'keys/generate', 'keys/import', 'keys/delete', 'keys/rename', 'sessions', 'connect', 'disconnect', 'forget-host',
   'exec', 'sftp/list', 'sftp/mkdir', 'sftp/rename', 'sftp/chmod', 'sftp/delete', 'sftp/read', 'sftp/write', 'sftp/upload',
-  'sftp/upload-bytes', 'sftp/download', 'local/list', 'local/mkdir', 'secret/set', 'secret/forget', 'secret/ids',
+  'sftp/upload-bytes', 'sftp/download', 'local/list', 'local/mkdir', 'secret/set', 'secret/forget', 'secret/ids', 'profiles', 'profiles/save',
 ].map((p) => ({ path: `/api/ssh/${p}`, methods: ['POST'] }));
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+function readProfiles(dataDir: string): unknown[] {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(dataDir, 'ssh-profiles.json'), 'utf8')) as unknown;
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 /** Returns the JSON payload, or undefined when the path is not an SSH route. */
 export async function handleSshRoute(
@@ -26,6 +36,14 @@ export async function handleSshRoute(
   const reply = (payload: unknown) => ({ payload });
 
   switch (action) {
+    // saved connections (host, user, key, linked projects) live in <data>/ssh-profiles.json
+    case 'profiles':
+      return reply({ profiles: readProfiles(dataDir) });
+    case 'profiles/save': {
+      const list = Array.isArray(body.profiles) ? body.profiles : [];
+      fs.writeFileSync(path.join(dataDir, 'ssh-profiles.json'), JSON.stringify(list, null, 2));
+      return reply({ profiles: readProfiles(dataDir) });
+    }
     case 'keys':
       return reply({ keys: listKeys(dataDir) });
     case 'keys/generate':

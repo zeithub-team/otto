@@ -41,7 +41,6 @@ export interface ToolSpec {
  */
 export const TOOLS: ToolSpec[] = [
   { id: 'docker', name: 'Docker Desktop', kind: 'container', probe: ['docker', '--version'], wingetId: 'Docker.DockerDesktop', note: 'Нужен для сервисов (БД, брокеры) и dev-контейнеров' },
-  { id: 'tabby', name: 'Tabby Terminal', kind: 'tool', probe: ['tabby', '--version'], wingetId: 'Eugeny.Tabby', note: 'Внешний терминал; Otto может открыть его сразу в папке проекта' },
   { id: 'ollama', name: 'Ollama', kind: 'ai', probe: ['ollama', '--version'], wingetId: 'Ollama.Ollama', note: 'Локальные модели: включает Модели и Чат' },
   { id: 'git', name: 'Git', kind: 'tool', probe: ['git', '--version'], wingetId: 'Git.Git', note: 'Контроль версий, ветки, клонирование' },
   { id: 'gh', name: 'GitHub CLI', kind: 'tool', probe: ['gh', '--version'], wingetId: 'GitHub.cli', note: 'Работа с GitHub из консоли' },
@@ -266,22 +265,6 @@ export async function envStatus(): Promise<ToolStatus[]> {
   refreshProcessPath();
   const statuses: ToolStatus[] = TOOLS.map((tool) => {
     let { installed, version } = probe(tool.probe);
-    // Tabby is commonly installed per-user by winget. Its CLI shim is not
-    // always added to the PATH inherited by an already-running Otto process,
-    // so recognize the app executable in the standard install locations too.
-    if (!installed && tool.id === 'tabby' && process.platform === 'win32') {
-      const candidates = [
-        ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, 'Programs', 'Tabby', 'Tabby.exe')] : []),
-        ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, 'Programs', 'Tabby', 'resources', 'app', 'bin', 'tabby.exe')] : []),
-        ...(process.env.ProgramFiles ? [path.join(process.env.ProgramFiles, 'Tabby', 'Tabby.exe')] : []),
-        ...(process.env['ProgramW6432'] ? [path.join(process.env['ProgramW6432'], 'Tabby', 'Tabby.exe')] : []),
-      ];
-      const executable = candidates.find((candidate) => fs.existsSync(candidate));
-      if (executable) {
-        installed = true;
-        version = path.basename(path.dirname(executable));
-      }
-    }
     // installed but not on PATH (XAMPP's php): put it there so the terminal finds it too
     if (!installed && tool.pathDirs?.some((dir) => ensureOnUserPath(dir) === 'added')) ({ installed, version } = probe(tool.probe));
     return { id: tool.id, name: tool.name, kind: tool.kind, installed, version, wingetId: tool.wingetId, options: tool.options, note: tool.note };
@@ -542,7 +525,7 @@ export function handleInstall(
 
 /** Homebrew formulae / casks for the tools on macOS (winget ids are Windows-only). */
 const BREW: Record<string, string[]> = {
-  docker: ['--cask', 'docker'], tabby: ['--cask', 'tabby'], ollama: ['--cask', 'ollama'],
+  docker: ['--cask', 'docker'], ollama: ['--cask', 'ollama'],
   git: ['git'], gh: ['gh'], node: ['node'], python: ['python'], php: ['php'], ruby: ['ruby'], composer: ['composer'],
   go: ['go'], rust: ['rust'], java: ['openjdk'], dotnet: ['--cask', 'dotnet-sdk'],
 };

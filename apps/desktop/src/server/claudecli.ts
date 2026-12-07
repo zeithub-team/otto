@@ -223,6 +223,8 @@ export function openCliLogin(): boolean {
  */
 export interface ClaudeLimits { status: string; type?: string; resetsAt: number | null; utilization: number | null; at: number }
 let lastLimits: ClaudeLimits | null = null;
+/** Every window the CLI has reported (five_hour, seven_day, seven_day_opus…), the latest of each. */
+const byType = new Map<string, ClaudeLimits>();
 
 export function rememberClaudeLimits(info: unknown): void {
   if (!info || typeof info !== 'object') return;
@@ -235,9 +237,47 @@ export function rememberClaudeLimits(info: unknown): void {
     utilization: typeof o.utilization === 'number' ? o.utilization : null,
     at: Date.now(),
   };
+  byType.set(lastLimits.type ?? 'unknown', lastLimits);
 }
 
-export const claudeLimits = (): ClaudeLimits | null => lastLimits;
+/**
+ * The CLI reports only the window closest to its limit. Every window (five-hour, weekly, weekly Opus) comes
+ * from the account's usage endpoint, the one Claude Code's /usage reads, with the CLI's own sign-in.
+ * At most once a minute; on any failure the CLI's reports stay as they are.
+ */
+let usageAt = 0;
+export async function refreshClaudeUsage(): Promise<void> {
+  if (Date.now() - usageAt < 60_000) return;
+  usageAt = Date.now();
+  let token = '';
+  try {
+    const creds = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', '.credentials.json'), 'utf8')) as { claudeAiOauth?: { accessToken?: string } };
+    token = creds.claudeAiOauth?.accessToken ?? '';
+  } catch { return; }
+  if (!token) return;
+  try {
+    const res = await fetch('https://api.anthropic.com/api/oauth/usage', {
+      headers: { Authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as Record<string, { utilization?: number; resets_at?: string } | null>;
+    for (const [type, w] of Object.entries(data)) {
+      if (!w || typeof w.utilization !== 'number' || !/^(five_hour|seven_day)/.test(type)) continue;
+      const entry: ClaudeLimits = { status: w.utilization >= 100 ? 'rejected' : 'allowed', type, resetsAt: w.resets_at ? Date.parse(w.resets_at) || null : null, utilization: w.utilization / 100, at: Date.now() };
+      byType.set(type, entry);
+      if (!lastLimits) lastLimits = entry;
+    }
+  } catch { /* offline or not signed in: keep what the CLI reported */ }
+}
+
+/** The latest report plus every window seen (weekly ones included), five-hour first. */
+export const claudeLimits = (): (ClaudeLimits & { windows: ClaudeLimits[] }) | null => {
+  if (!lastLimits) return null;
+  const order = (t?: string) => (t === 'five_hour' ? 0 : t?.startsWith('seven_day') ? 1 : 2);
+  const windows = [...byType.values()].filter((w) => !w.resetsAt || w.resetsAt > Date.now() - 60_000).sort((a, b) => order(a.type) - order(b.type));
+  return { ...lastLimits, windows };
+};
 
 /** Context / speed figures for the chat's meter from the CLI's final `result` event. */
 export function cliUsage(ev: Record<string, unknown>, model: string): { model: string; used: number; ctx: number; generated: number; tps: number; estimated: boolean; compacted: number } | null {

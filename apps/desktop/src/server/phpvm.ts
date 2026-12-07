@@ -99,6 +99,10 @@ export function checkSha256(data: Buffer, expected: string): boolean {
 
 /** Download, verify, unpack and configure one PHP branch. Returns 0 on success. */
 export async function installPhp(branch: string, log: (line: string) => void): Promise<number> {
+  if (process.platform !== 'win32') {
+    log('PHP install is available only on Windows; install PHP with your package manager (apt install php / brew install php).');
+    return 1;
+  }
   try {
     const build = (await availableBuilds()).find((b) => b.branch === branch);
     if (!build) throw new Error(`PHP ${branch} is not available`);

@@ -14,8 +14,8 @@ import { CommandPalette } from '../components/layout/CommandPalette';
 import { FirstRunSetup } from '../components/layout/FirstRunSetup';
 import { EditProjectModal } from '../components/layout/EditProjectModal';
 import { ChatView } from '../components/views/ChatView';
+import { NavRail } from '../components/layout/NavRail';
 import { TerminalView } from '../components/views/TerminalView';
-import { TerminalBar } from '../components/views/TerminalPanel';
 import { useTerminal } from '../hooks/useTerminal';
 import { matchHotkey } from '../lib/keys';
 import { ProjectView } from '../components/views/ProjectView';
@@ -25,7 +25,6 @@ import { ModelsView } from '../components/views/ModelsView';
 import { TaskPanel } from '../components/layout/TaskPanel';
 import { useTasks } from '../hooks/useTasks';
 import { SshView } from '../components/views/SshView';
-import { TabbyView } from '../components/views/TabbyView';
 import { PluginsView } from '../components/views/PluginsView';
 import { ConnectorsView } from '../components/views/ConnectorsView';
 import { fetchAppSettings, saveAppSettings } from '../lib/api';
@@ -246,7 +245,6 @@ function AppShell() {
       return false;
     }
   });
-  // Settings → Terminal → shell: "tabby" puts the embedded Tabby window in the dock instead of Otto's terminal
   const [termShell, setTermShell] = useState('auto');
   useEffect(() => {
     void fetchAppSettings().then((s) => setTermShell(String(s.values['terminal.shell'] ?? 'auto'))).catch(() => undefined);
@@ -378,6 +376,13 @@ function AppShell() {
       <Header
         taskCount={openTaskCount}
         tasksRunning={taskBoard.busy}
+        chats={chats}
+        selectedChatId={selectedChatId}
+        onSelectChat={setSelectedChatId}
+        tasksOpen={!tasksCollapsed}
+        terminalOpen={termDock}
+        onToggleTerminal={() => setTermDockPersist(!termDock)}
+        onToggleTasks={() => setTasksCollapsed((v) => !v)}
         busy={isProcessing}
         currentView={currentView}
         onViewChange={navigate}
@@ -436,15 +441,11 @@ function AppShell() {
               <div className="flex-1 flex overflow-hidden min-h-0">
                 {termDock ? (
                 <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-                  {termShell === 'tabby' ? (
-                    <TabbyView project={selectedProject} onCollapse={() => setTermDockPersist(false)} />
-                  ) : (
                   <TerminalView
                     project={selectedProject}
                     term={term}
                     onCollapse={() => setTermDockPersist(false)}
                   />
-                  )}
                 </div>
                 ) : (
                 <div className="flex-1 flex flex-col overflow-hidden min-w-0">
@@ -465,10 +466,13 @@ function AppShell() {
                   runStats={runStats}
                   lastRun={lastRun}
                   projectId={selectedProject?.id}
+                  recentChats={chats}
+                  currentChatId={selectedChatId}
+                  onOpenChat={setSelectedChatId}
                 />
               )}
               {currentView === 'project' && selectedProject && (
-                <ProjectView projectId={selectedProject.id} navRequest={navRequest} />
+                <ProjectView projectId={selectedProject.id} projectName={selectedProject.name} navRequest={navRequest} />
               )}
               {currentView === 'project' && !selectedProject && (
                 <div className="flex-1 flex items-center justify-center text-[var(--text-muted)]">
@@ -483,29 +487,22 @@ function AppShell() {
                 />
               )}
               {currentView === 'services' && (
-                <ServicesView project={selectedProject} />
+                <ServicesView project={selectedProject} projects={projects} onOpenProject={setSelectedProject} />
               )}
               {currentView === 'models' && <ModelsView />}
-              {currentView === 'settings' && <SettingsView />}
+              {currentView === 'settings' && <SettingsView accountId={activeAccountId} onProjectsChanged={() => void loadProjects()} />}
               {currentView === 'docs' && <HelpView onNavigate={setCurrentView} />}
               {currentView === 'agents' && <AgentsView project={selectedProject} />}
               {currentView === 'preview' && <PreviewView project={selectedProject} openFile={previewFile} openUrl={previewUrl} />}
-              {currentView === 'ssh' && <SshView />}
+              {currentView === 'ssh' && <SshView project={selectedProject} projects={projects} />}
               {currentView === 'plugins' && <PluginsView />}
-              {currentView === 'connectors' && <ConnectorsView project={selectedProject} onOpenTabby={() => { void saveAppSettings({ 'terminal.shell': 'tabby' }).then(() => { setTermShell('tabby'); setTermDockPersist(true); }); }} />}
+              {currentView === 'connectors' && <ConnectorsView project={selectedProject} />}
               {currentView === 'data' && <DataView project={selectedProject} onOpenServices={() => setCurrentView('services')} />}
                 </div>
               )}
               </div>
-              {!termDock && (
-                <TerminalBar
-                  term={term}
-                  projectName={selectedProject?.name ?? null}
-                  onExpand={() => setTermDockPersist(true)}
-                />
-              )}
               {currentView === 'chat' && <TaskRunBanner projectId={selectedProject?.id} onOpenAgents={() => setCurrentView('agents')} />}
-              {currentView !== 'services' && currentView !== 'models' && currentView !== 'settings' && currentView !== 'home' && currentView !== 'docs' && currentView !== 'agents' && currentView !== 'preview' && currentView !== 'data' && currentView !== 'ssh' && currentView !== 'plugins' && currentView !== 'connectors' && <Composer
+              {currentView !== 'services' && currentView !== 'project' && currentView !== 'models' && currentView !== 'settings' && currentView !== 'home' && currentView !== 'docs' && currentView !== 'agents' && currentView !== 'preview' && currentView !== 'data' && currentView !== 'ssh' && currentView !== 'plugins' && currentView !== 'connectors' && <Composer
                 key={selectedProject?.id ?? 0}
                 onSend={handleSendMessage}
                 projectId={selectedProject?.id}
@@ -531,6 +528,20 @@ function AppShell() {
             onToggle={() => setTasksCollapsed((v) => !v)}
           />
         )}
+          <NavRail
+            currentView={currentView}
+            onViewChange={navigate}
+            projectId={selectedProject?.id}
+            busy={isProcessing}
+            taskCount={openTaskCount}
+            tasksRunning={taskBoard.busy}
+            terminalOpen={termDock}
+            onToggleTerminal={() => setTermDockPersist(!termDock)}
+            tasksOpen={!tasksCollapsed}
+            onToggleTasks={() => setTasksCollapsed((v) => !v)}
+            focusMode={focusMode}
+            onToggleFocus={toggleFocusMode}
+          />
       </div>
 
       {/* Edit project dialog */}

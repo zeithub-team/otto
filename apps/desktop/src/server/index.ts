@@ -10,6 +10,10 @@
  * Electron main process (`../main/server.ts`) and standalone
  * (`node dist/server/index.js`, see the `server` npm script).
  */
+import { configureSshTools } from './agentbridge';
+import { configureRemote, serveShare, watchRemote } from './remote';
+import { configureMemory } from './memory';
+import { startScheduler } from './schedule';
 import { configureAppTools } from './apptools';
 import { configureConnectors, stopAllConnectors } from './connectors';
 import { configureHarness } from './harness';
@@ -24,7 +28,8 @@ import { handleApi, handleApiMiss, type ServerDeps } from './api';
 import { Db } from './db';
 import { handleCors } from './http';
 import { configureProviders, migrateLegacyOpencodeKey } from './providers';
-import { applyLiveSettings, configureAppSettings } from './appconfig';
+import { applyLiveSettings, configureAppSettings, live } from './appconfig';
+import { syncClaudeSessions } from './claudesync';
 import { configureCodex } from './codexcli';
 import { configureSkills } from './skills';
 import { killAllRuns } from './runner';
@@ -221,6 +226,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   configureCodex({ dataDir: path.dirname(dbPath) });
   configureAppTools({ dataDir: path.dirname(dbPath) });
   configureConnectors({ dataDir: path.dirname(dbPath) });
+  configureMemory({ dataDir: path.dirname(dbPath) });
+  configureSshTools({ dataDir: path.dirname(dbPath), projects: () => db.listProjects() });
+  configureRemote({ dataDir: path.dirname(dbPath) });
   configureHarness({ dataDir: path.dirname(dbPath) });
   migrateLegacyOpencodeKey(db);
   const deps = createDeps(db, usableRoot, path.dirname(dbPath));
@@ -249,6 +257,7 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const server = http.createServer((req, res) => {
     // the desktop app's session token (session.ts) guards the API; pages and assets stay open
     const path0 = (req.url ?? '/').split('?')[0];
+    if (serveShare(req, res)) return;
     // /api/site/* is the preview of the project's static files: its pages load css/js/images by relative
     // links that cannot carry the token, so read-only GETs there are open (the Origin check still applies)
     const openPreview = req.method === 'GET' && path0.startsWith('/api/site/');
@@ -308,6 +317,16 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
   const previousInternalApiUrl = process.env.OTTO_INTERNAL_API_URL;
   process.env.OTTO_INTERNAL_API_URL = `http://127.0.0.1:${port}`;
   deps.running = { 'server.port': port };
+  // Settings → Projects → "Sync Claude Code sessions": now and every 2 minutes
+  const claudeSync = (): void => {
+    if (!live<boolean>('claude.sync')) return;
+    syncClaudeSessions(db).catch((exc) => console.warn('[claude-sync]', exc instanceof Error ? exc.message : exc));
+  };
+  const stopScheduler = startScheduler(deps);
+  const stopRemote = watchRemote(db, port);
+  const claudeSyncTimer = setInterval(claudeSync, 120_000);
+  claudeSyncTimer.unref();
+  setTimeout(claudeSync, 5_000).unref();
 
   return {
     url,
@@ -315,6 +334,9 @@ export async function startServer(opts: StartServerOptions = {}): Promise<Runnin
     close: () =>
       new Promise<void>((resolve) => {
         void stopAllConnectors(); // the npx servers are child processes
+        clearInterval(claudeSyncTimer);
+        stopScheduler();
+        stopRemote();
         if (process.env.OTTO_INTERNAL_API_URL === `http://127.0.0.1:${port}`) {
           if (previousInternalApiUrl === undefined) delete process.env.OTTO_INTERNAL_API_URL;
           else process.env.OTTO_INTERNAL_API_URL = previousInternalApiUrl;

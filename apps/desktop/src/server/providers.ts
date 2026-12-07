@@ -271,6 +271,10 @@ export interface ProviderLimits {
   daily?: { used: number; limit: number; remaining: number };
   /** true = never topped up: the low daily cap applies. */
   freeTier?: boolean;
+  /** Credits left in dollars (OpenRouter /credits). */
+  balance?: number;
+  /** Free-model requests a day for this account: 50 or 1000. */
+  dailyCap?: number;
   error?: string;
 }
 
@@ -291,10 +295,22 @@ export async function providerLimits(def: ProviderDef): Promise<ProviderLimits> 
     if (!res.ok) return { supported: true, error: `${def.name} ${res.status}` };
     const data = ((await res.json()) as { data?: Record<string, unknown> }).data ?? {};
     const daily = data.free_model_daily_requests as { used?: number; limit?: number; remaining?: number } | undefined;
+    const freeTier = typeof data.is_free_tier === 'boolean' ? data.is_free_tier : undefined;
+    // the balance decides the free-model cap: never topped up = 50 a day, $10+ bought once = 1000 a day
+    let balance: number | undefined;
+    try {
+      const cr = await fetch(`${baseUrl(def)}/credits`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) });
+      if (cr.ok) {
+        const c = ((await cr.json()) as { data?: { total_credits?: number; total_usage?: number } }).data;
+        if (c && typeof c.total_credits === 'number') balance = c.total_credits - Number(c.total_usage ?? 0);
+      }
+    } catch { /* the balance is optional */ }
     return {
       supported: true,
       perMinute: 20,
-      freeTier: typeof data.is_free_tier === 'boolean' ? data.is_free_tier : undefined,
+      freeTier,
+      balance,
+      dailyCap: freeTier === false ? 1000 : freeTier === true ? 50 : undefined,
       daily: daily && typeof daily.limit === 'number'
         ? { used: Number(daily.used ?? 0), limit: daily.limit, remaining: Number(daily.remaining ?? Math.max(0, daily.limit - Number(daily.used ?? 0))) }
         : undefined,

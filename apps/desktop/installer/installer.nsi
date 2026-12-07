@@ -464,6 +464,10 @@ FunctionEnd
   StrCpy $zhS_gh 0
   StrCpy $zhS_ollama 1
   StrCpy $zhS_docker 1
+  ; an existing setup.json means otto is already installed: this run is an update
+  StrCpy $zhUpdating 0
+  IfFileExists "$APPDATA\zeithub.otto\setup.json" 0 +2
+    StrCpy $zhUpdating 1
 
   IfSilent zeithub_init_done
   InitPluginsDir

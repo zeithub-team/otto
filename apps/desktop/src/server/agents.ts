@@ -7,6 +7,7 @@
  * files created / changed / deleted, commands run, the final answer. The Agents tab also lists the chat
  * runs going on right now (chatruns.ts), so everything that works in the background is in one place.
  */
+import { runHooks } from './hooks';
 import { randomUUID } from 'crypto';
 import type { Db } from './db';
 import { generateResponse } from './ollama';
@@ -301,6 +302,10 @@ export function startAgent(
           run.status = 'done';
           const w = run.work;
           run.log.push({ ts: Date.now(), kind: 'note', text: `Готово: файлов ${w.files.length}, команд ${w.commands.length}, вызовов инструментов ${w.tools}` });
+          // .otto/hooks.json afterRun (tests, build…): the result goes to the run's log
+          for (const h of runHooks(projectPath, 'afterRun')) {
+            run.log.push({ ts: Date.now(), kind: h.ok ? 'note' : 'error', text: `Хук «${h.command}»: ${h.ok ? 'ок' : 'ошибка'}${h.output ? `\n${h.output.slice(-1500)}` : ''}` });
+          }
         }
       }
     } catch (exc) {

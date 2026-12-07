@@ -3,23 +3,23 @@
 @tailwind utilities;
 
 :root {
-  --bg-primary: #070909;
-  --bg-secondary: #0d1117;
-  --bg-tertiary: #161b22;
-  --bg-hover: #1c2128;
-  --bg-active: #21262d;
-  --border-color: #30363d;
-  --text-primary: #e6edf3;
-  --text-secondary: #8b949e;
-  --text-muted: #6e7681;
+  --bg-primary: #0A0C0B;
+  --bg-secondary: #0F1211;
+  --bg-tertiary: #161A19;
+  --bg-hover: #1D2321;
+  --bg-active: #232A28;
+  --border-color: #252B29;
+  --text-primary: #E8EAF0;
+  --text-secondary: #9AA1B0;
+  --text-muted: #7D8597;
   --accent: #00f5a0;
   /* text/icons ON an accent-colored surface; each theme keeps this at >= 4.5:1 */
   --on-accent: var(--bg-primary);
   --accent-hover: #00d68a;
   --accent-glow: rgba(0, 245, 160, 0.15);
-  --error: #f85149;
+  --error: #FF5C7A;
   --warning: #d29922;
-  --success: #3fb950;
+  --success: #2EE59D;
   --font-mono: 'Consolas', 'Monaco', 'Courier New', monospace;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   /* Editor syntax tokens (override per color scheme) */
@@ -158,6 +158,8 @@
 * {
   box-sizing: border-box;
 }
+
+html { font-size: 16.5px; } /* grunner: a little larger everywhere */
 
 body {
   margin: 0;
@@ -378,3 +380,35 @@ input, textarea, select { color: var(--text-primary); }
 @media (prefers-reduced-motion: reduce) {
   .otto-mark-live .om-a, .otto-mark-live .om-b, .otto-mark-live .om-core { animation: none; }
 }
+
+/* grunner look (v3): softer cards, rounder corners, calmer borders */
+.rounded-lg { border-radius: 12px; }
+.rounded-xl { border-radius: 16px; }
+.rounded-2xl { border-radius: 20px; }
+.otto-drag { -webkit-user-select: none; user-select: none; }
+.win-btn { width: 44px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 0; color: var(--text-secondary); }
+.win-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.win-btn.close:hover { background: #E81123; color: #fff; }
+
+/* dropdowns: dark native popups and one look for every <select> */
+:root { color-scheme: dark; }
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 6px 32px 6px 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237D8597' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
+  transition: border-color .15s;
+}
+select:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border-color)); }
+select:focus { outline: none; border-color: var(--accent); }
+select option { background: var(--bg-secondary); color: var(--text-primary); }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

@@ -1,0 +1,30 @@
+<Window x:Class="OttoSetup.UninstallWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="zeithub.otto — uninstall" Width="460" Height="300" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" Icon="logo.png">
+  <Border CornerRadius="18" Background="{StaticResource Bg}" BorderBrush="{StaticResource Stroke}" BorderThickness="1" Margin="10" Padding="28,24"
+          MouseLeftButtonDown="Drag">
+    <Border.Effect><DropShadowEffect BlurRadius="26" ShadowDepth="0" Opacity="0.55"/></Border.Effect>
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal">
+        <Image Source="logo.png" Width="40" Height="40" Margin="0,0,12,0"/>
+        <TextBlock VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold"><Run Text="Uninstall zeithub"/><Run Text=".otto" Foreground="{StaticResource Mint}"/><Run Text="?"/></TextBlock>
+      </StackPanel>
+      <StackPanel Grid.Row="1" Margin="0,18,0,0">
+        <TextBlock x:Name="Info" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                   Text="The app, its shortcuts and its entry in Installed apps will be removed."/>
+        <CheckBox x:Name="DataBox" Style="{StaticResource Switch}" Margin="0,16,0,0" Content="Also remove settings, chats and memory"/>
+      </StackPanel>
+      <DockPanel Grid.Row="2">
+        <Button x:Name="CancelBtn" DockPanel.Dock="Left" Style="{StaticResource Ghost}" Content="Cancel" Padding="18,13" Margin="0,0,10,0" Click="Cancel_Click"/>
+        <Button x:Name="MainBtn" Style="{StaticResource Primary}" Content="Uninstall" Click="Main_Click"/>
+      </DockPanel>
+    </Grid>
+  </Border>
+</Window>

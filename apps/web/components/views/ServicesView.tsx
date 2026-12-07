@@ -1,4 +1,5 @@
 'use client';
+import { useServiceSummary } from '../../hooks/useServiceSummary';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Project } from '../../types';
@@ -322,7 +323,8 @@ async function putProjectFile(projectId: number, path: string, content: string) 
 }
 const storageKey = (id: number) => `otto-services:${id}`;
 
-export function ServicesView({ project }: { project: Project | null }) {
+export function ServicesView({ project, projects = [], onOpenProject }: { project: Project | null; projects?: Project[]; onOpenProject?: (p: Project) => void }) {
+  const summary = useServiceSummary();
   const { t: tr } = useT();
   const [instances, setInstances] = useState<Instance[]>([]);
   const [runtimes, setRuntimes] = useState<RuntimeMap>({});
@@ -648,6 +650,33 @@ export function ServicesView({ project }: { project: Project | null }) {
           <button onClick={() => void dockerAction('status')} disabled={busy} className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--border-color)] text-sm hover:bg-[var(--bg-hover)] disabled:opacity-50"><RefreshCw size={14} className={busy ? 'animate-spin' : ''}/>{docker?.available ? (docker.running ? tr('svc.dockerRunning') : tr('svc.dockerReady')) : docker ? tr('svc.dockerDown') : tr('svc.dockerCheck')}</button>
         </div>
       </header>
+      {(() => {
+        // every project with running services, so a stack left on elsewhere is easy to find
+        const active = projects.filter((p) => (summary[String(p.id)]?.running ?? 0) > 0);
+        if (!active.length) return null;
+        return (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-3">
+            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">{tr('svc.activeProjects')}</span>
+            {active.map((p) => {
+              const sv = summary[String(p.id)]!;
+              const current = p.id === project.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => !current && onOpenProject?.(p)}
+                  title={sv.services.filter((x) => x.state === 'running').map((x) => x.name).join(', ')}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs transition-colors ${current ? 'border-[var(--accent)]/50 bg-[var(--accent-glow)] text-[var(--accent)]' : 'border-[var(--border-color)] text-[var(--text-secondary)] hover:border-[var(--accent)]/40 hover:text-[var(--text-primary)]'}`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)] shadow-[0_0_6px_var(--success)]" />
+                  {p.name}
+                  <span className="tabular-nums text-[var(--text-muted)]">{sv.running}/{sv.total}</span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       <nav className="flex gap-2 border-b border-[var(--border-color)]">
         <button onClick={() => setTab('services')} className={`px-3 py-2 text-sm border-b-2 ${tab === 'services' ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-transparent text-[var(--text-secondary)]'}`}><Database size={14} className="inline mr-2"/>{tr('services.tabServices')}</button>
